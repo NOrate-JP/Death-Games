@@ -1,0 +1,284 @@
+// LAST CARD : 表示（山札・場札・色リング・手札・LAST CARD! ボタン）
+import * as THREE from 'three';
+import { CARD_DEFS, COLORS, COLOR_NAME, COLOR_HEX, img, colorOf, valueOf, isWild, cardName, canPlayFirst, validPlay, topCard, vlabel } from './rules.js';
+import { preloadCards, cardCanvas, cardURL } from '../../card-art.js';
+import { TABLE_Y } from '../../scene/scene.js';
+import { sfx } from '../../audio.js';
+import { makeHandCard, layoutFan } from '../../hand-ui.js';
+
+const KEY = 'last-card';
+const VORDER = ['1', '2', '3', '4', '5', '6', 'skip', 'rev', 'd2', 'wild', 'wd4'];
+const sortKey = (id) => (colorOf(id) ? COLORS.indexOf(colorOf(id)) : 3) * 100 + VORDER.indexOf(valueOf(id));
+
+export async function createView(ctx) {
+  const v = new LastCardView(ctx);
+  await v.init();
+  return v;
+}
+
+class LastCardView {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.handEls = new Map();
+    this.handLimit = 0;
+    this.inputOn = false;
+    this.lastM = null;
+  }
+
+  async init() {
+    await preloadCards(KEY, CARD_DEFS);
+    const sc = this.ctx.scene;
+    sc.setBackCanvas(cardCanvas(KEY, 'back'));
+    // 山札
+    const g = new THREE.Group(); g.position.set(-0.22, TABLE_Y, 0.02);
+    this.deckBody = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1, 0.3), new THREE.MeshLambertMaterial({ color: 0x3a1410, flatShading: true }));
+    this.deckTop = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.3), new THREE.MeshLambertMaterial({ map: sc.texFor('__back', cardCanvas(KEY, 'back')) }));
+    this.deckTop.rotation.x = -Math.PI / 2;
+    g.add(this.deckBody, this.deckTop);
+    sc.props.add(g); this.deckG = g;
+    // 場札と色リング
+    this.pile = sc.makeCard(`${KEY}:back`, cardCanvas(KEY, 'back'), 0.22);
+    this.pile.rotation.set(-Math.PI / 2, 0, 0.08); this.pile.position.set(0.12, TABLE_Y + 0.006, 0.02); this.pile.visible = false;
+    sc.scene.add(this.pile);
+    this.under = sc.makeCard(`${KEY}:back`, cardCanvas(KEY, 'back'), 0.22);
+    this.under.rotation.set(-Math.PI / 2, 0, -0.22); this.under.position.set(0.11, TABLE_Y + 0.003, 0.03); this.under.visible = false;
+    sc.scene.add(this.under);
+    this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.018, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    this.ring.rotation.x = -Math.PI / 2; this.ring.position.set(0.12, TABLE_Y + 0.004, 0.02); this.ring.visible = false;
+    sc.scene.add(this.ring);
+    this.setDeck(30);
+    this.buildHud();
+    this._spin = setInterval(() => { if (this.ring.visible) this.ring.rotation.z += 0.03 * (this.lastM?.sub?.dir || 1); }, 40);
+  }
+
+  setDeck(n) {
+    const h = Math.max(0.004, n * 0.004);
+    this.deckBody.scale.y = h; this.deckBody.position.y = h / 2;
+    this.deckTop.position.y = h + 0.001;
+    this.deckG.visible = n > 0;
+  }
+  setPile(cards, color) {
+    const tex = (id) => this.ctx.scene.texFor(`${KEY}:${img(id)}`, cardCanvas(KEY, img(id)));
+    const top = cards[cards.length - 1], under = cards[cards.length - 2];
+    this.pile.visible = !!top; this.under.visible = !!under;
+    if (top) { this.pile.material.map = tex(top); this.pile.material.needsUpdate = true; }
+    if (under) { this.under.material.map = tex(under); this.under.material.needsUpdate = true; }
+    this.ring.visible = !!color;
+    if (color) this.ring.material.color.set(COLOR_HEX[color]);
+  }
+
+  // ---------- HUD ----------
+  buildHud() {
+    const h = this.ctx.hud;
+    h.innerHTML = `
+      <div class="rd-top lc-top" id="lcTop"></div>
+      <div class="cc-turn" id="lcTurn"></div>
+      <div class="cc-badges" id="lcBadges"></div>
+      <div class="rd-act lc-act" id="lcAct"></div>
+      <button class="lc-say" id="lcSay">LAST CARD!</button>
+      <div class="hand-fan" id="lcHand"></div>`;
+    this.el = Object.fromEntries(['Top', 'Turn', 'Badges', 'Act', 'Say', 'Hand'].map((k) => [k.toLowerCase(), h.querySelector('#lc' + k)]));
+    this.el.say.onclick = () => {
+      const m = this.ctx.getMatch(), me = this.ctx.me;
+      if (!m?.sub?.hands?.[me]?.length || m.phase !== 'round') return;
+      this._said = true; this.renderSay(m);
+      sfx.click?.();
+      this.ctx.send({ type: 'declare' }, { quiet: true });
+    };
+  }
+
+  renderTop(m) {
+    const s = m.sub; if (!s?.deck) return;
+    const c = s.color;
+    this.el.top.innerHTML = `<span class="k">場の色</span><span class="lc-chip" style="background:${COLOR_HEX[c] || '#444'}">${COLOR_NAME[c] || '—'}</span>`
+      + `<span class="k">山札</span><b>${s.deck.length}</b>`
+      + (s.pend ? `<span class="lc-pend">ドロー +${s.pend}</span>` : '')
+      + `<span class="k">${s.dir > 0 ? '⟳ 時計回り' : '⟲ 逆回り'}</span>`;
+    this.setDeck(s.deck.length);
+    this.setPile(s.discard, c);
+  }
+
+  showTurn(m) {
+    const s = m.sub, uid = m.phase === 'round' ? s?.turn?.uid : null;
+    for (const u of m.seats) this.ctx.scene.setSeatStatus(u, { active: u === uid });
+    if (!uid) { this.el.turn.textContent = ''; this.el.badges.innerHTML = ''; return; }
+    const mine = uid === this.ctx.me;
+    this.el.turn.className = 'cc-turn' + (mine ? ' mine' : '');
+    let t;
+    if (mine) t = s.drawn ? '▶ 引いたカードを出す？' : s.pend ? `▶ ドロー +${s.pend}！ 重ねるか、全部引くか` : '▶ あなたの番：カードを出すか、1枚引く';
+    else t = `${this.ctx.name(uid)} の番`;
+    this.el.turn.textContent = t;
+    const b = [];
+    for (const u of m.seats) if (m.alive[u] && s.hands[u]?.length === 1) b.push(`<span class="bdg r">${this.ctx.name(u)}：残り1枚</span>`);
+    this.el.badges.innerHTML = b.join('');
+  }
+
+  renderSay(m) {
+    const me = this.ctx.me, s = m?.sub;
+    const show = m?.phase === 'round' && s?.hands?.[me]?.length && m.alive[me];
+    this.el.say.style.display = show ? '' : 'none';
+    const armed = this._said || !!s?.declared?.[me];
+    this.el.say.classList.toggle('armed', !!armed);
+    this.el.say.textContent = armed ? 'LAST CARD! 宣言済み' : 'LAST CARD!';
+  }
+
+  // ---------- 手札 ----------
+  renderHand(m) {
+    const me = this.ctx.me, s = m?.sub;
+    const hand = me && s?.hands && m.alive[me] ? (s.hands[me] || []) : null;
+    const box = this.el.hand;
+    if (!hand) { box.style.display = 'none'; return; }
+    box.style.display = '';
+    const myAct = this.inputOn && m.phase === 'round' && s.turn?.uid === me;
+    const shown = hand.slice(0, this.handLimit).sort((a, b) => sortKey(a) - sortKey(b));
+    const keep = new Set(); let prev = null;
+    for (const id of shown) {
+      keep.add(id);
+      let b = this.handEls.get(id);
+      if (!b) {
+        const d = CARD_DEFS[img(id)];
+        b = makeHandCard({ img: cardURL(KEY, img(id)), label: d.label, tip: `【${cardName(id)}】${d.desc || ''}`, onPlay: (x) => this.onCard(x) });
+        b.classList.add('new'); setTimeout(() => b.classList.remove('new'), 300);
+        this.handEls.set(id, b);
+      }
+      b.dataset.id = id;
+      const ok = myAct && (s.drawn ? id === s.drawn : canPlayFirst(s, id));
+      b.classList.toggle('playable', ok); b.classList.toggle('locked', !ok);
+      b.classList.toggle('lc-drawn', s.drawn === id);
+      const want = prev ? prev.nextSibling : box.firstChild;
+      if (want !== b) box.insertBefore(b, want);
+      prev = b;
+    }
+    for (const [id, b] of this.handEls) if (!keep.has(id)) { b.remove(); this.handEls.delete(id); }
+    layoutFan(box);
+  }
+
+  async onCard(btn) {
+    const m = this.lastM, me = this.ctx.me, s = m?.sub;
+    if (!this.inputOn || !s?.turn || s.turn.uid !== me) return;
+    const id = btn.dataset.id, h = s.hands[me];
+    if (s.drawn ? id !== s.drawn : !canPlayFirst(s, id)) return;
+    let cards = [id];
+    // まとめ出し
+    if (!s.drawn && (m.opts?.multi ?? 'off') === 'two') {
+      const mates = h.filter((x) => x !== id && valueOf(x) === valueOf(id));
+      const opts = [{ value: 'one', label: `${cardName(id)} を1枚だけ出す` }];
+      const seen = new Set();
+      for (const x of mates) {
+        const k = img(x); if (seen.has(k)) continue; seen.add(k);
+        if (validPlay(m, [id, x])) opts.push({ value: 'a' + x, label: `2枚まとめて出す（上：${cardName(x)}）` });
+        if (img(x) !== img(id) && validPlay(m, [x, id])) opts.push({ value: 'b' + x, label: `2枚まとめて出す（上：${cardName(id)}）` });
+      }
+      if (opts.length > 1) {
+        const c = await this.ctx.choose(`${cardName(id)} — 何枚出す？`, opts);
+        if (!c) return;
+        if (c[0] === 'a') cards = [id, c.slice(1)];
+        else if (c[0] === 'b') cards = [c.slice(1), id];
+      }
+    }
+    let color = null;
+    if (isWild(cards[cards.length - 1])) {
+      color = await this.ctx.choose('色を指定', COLORS.map((c) => ({ value: c, label: `${COLOR_NAME[c]}` })));
+      if (!color) return;
+    }
+    if (!this.inputOn) return;
+    // 残り1枚になるのに宣言していない → そのまま出す（ペナルティはルール側）
+    this.inputOn = false;
+    for (const c of cards) { const el = this.handEls.get(c); if (el) { this.handEls.delete(c); el.classList.add('leaving'); setTimeout(() => el.remove(), 320); } }
+    this.renderAct(m);
+    this.ctx.send({ type: 'play', cards, color });
+  }
+
+  renderAct(m) {
+    const s = m?.sub, me = this.ctx.me, box = this.el.act;
+    const myAct = this.inputOn && m?.phase === 'round' && s?.turn?.uid === me;
+    if (!myAct) { box.innerHTML = ''; return; }
+    if (s.drawn) {
+      box.innerHTML = `<div class="lc-drawn-box"><img src="${cardURL(KEY, img(s.drawn))}"><div>引いたカードは出せます</div>
+        <button class="btn" id="lcPlayDrawn">出す</button><button class="btn" id="lcKeep">手札に残してターン終了</button></div>`;
+      box.querySelector('#lcPlayDrawn').onclick = () => { const el = this.handEls.get(s.drawn); if (el) this.onCard(el); };
+      box.querySelector('#lcKeep').onclick = () => { if (!this.inputOn) return; this.inputOn = false; box.innerHTML = ''; this.ctx.send({ type: 'keep' }); };
+      return;
+    }
+    box.innerHTML = `<button class="btn rd-draw" id="lcDraw">${s.pend ? `+${s.pend}枚 引いてターン終了` : '1枚引く'}</button>`;
+    box.querySelector('#lcDraw').onclick = () => { if (!this.inputOn) return; this.inputOn = false; box.innerHTML = ''; this.renderHand(m); this.ctx.send({ type: 'draw' }); };
+  }
+
+  // ---------- 同期 ----------
+  onQueue(evs, m) { if (evs.some((e) => e.t === 'lc_setup')) { this.handLimit = 0; this.renderHand(m); } }
+  setInput(on, m) {
+    this.inputOn = on; this.lastM = m;
+    this.renderHand(m); this.renderAct(m); this.renderSay(m);
+  }
+  sync(m) {
+    this.lastM = m;
+    const s = m.sub; if (!s?.deck) return;
+    if (!s.declared?.[this.ctx.me]) this._said = false;
+    this.handLimit = Infinity;
+    for (const u of m.seats) this.ctx.scene.setHandCount(u, m.alive[u] ? (s.hands[u] || []).length : 0);
+    this.renderTop(m); this.showTurn(m); this.renderHand(m); this.renderAct(m); this.renderSay(m);
+  }
+
+  // ---------- 演出 ----------
+  async animate(ev, m) {
+    const sc = this.ctx.scene, name = this.ctx.name, me = this.ctx.me;
+    this.lastM = m;
+    switch (ev.t) {
+      case 'lc_setup': {
+        this.setPile([], null); this.setDeck(ev.deck + 1);
+        for (const u of m.seats) sc.setHandCount(u, 0);
+        this.handLimit = 0; this.renderHand(m); this._said = false;
+        await this.ctx.banner('LAST CARD', `手札 ${ev.hand}枚 ／ スタート：${name(ev.start)}`, 1600);
+        await sc.dealCards(ev.players, ev.hand, (u, k) => { if (u === me) { this.handLimit = k; this.renderHand(m); } else sc.setHandCount(u, k); });
+        this.handLimit = Infinity; this.renderHand(m);
+        sfx.card(); this.setPile([ev.first], colorOf(ev.first));
+        this.ctx.popText(`最初の場札：${cardName(ev.first)}`);
+        await sc.wait(600);
+        return;
+      }
+      case 'lc_turn': this.showTurn({ ...m, sub: { ...m.sub, turn: { uid: ev.uid }, pend: ev.pend, drawn: null } }); if (ev.uid === me) sfx.tick(); await sc.wait(150); return;
+      case 'lc_play': {
+        sc.setHandCount(ev.uid, ev.left);
+        const pos = this.pile.position.clone().add(new THREE.Vector3(0, 0.01, 0));
+        for (let i = 0; i < ev.cards.length; i++) {
+          const id = ev.cards[i];
+          const mesh = sc.makeCard(`${KEY}:${img(id)}`, cardCanvas(KEY, img(id)), 0.22);
+          sfx.card();
+          await sc.flyCard(mesh, ev.uid, pos, 0.08, 380); sc.scene.remove(mesh);
+          const upto = m.sub?.discard ? m.sub.discard.slice(0, m.sub.discard.lastIndexOf(id) + 1) : [id];
+          this.setPile(upto.length ? upto : [id], i === ev.cards.length - 1 ? ev.color : colorOf(id) || ev.color);
+        }
+        if (isWild(ev.cards[ev.cards.length - 1])) { this.ctx.popText(`色は ${COLOR_NAME[ev.color]}！`, ev.color === 'g' ? 'g' : ev.color === 'b' ? 'b' : 'r'); await sc.wait(500); }
+        else if (ev.cards.length > 1) { this.ctx.popText(`${vlabel(valueOf(ev.cards[0]))} ×2 まとめ出し！`); await sc.wait(400); }
+        return;
+      }
+      case 'lc_last': sfx.special(); this.ctx.banner(`${name(ev.uid)}「LAST CARD!」`, '残り1枚', 1100, 'blue'); await sc.wait(1100); return;
+      case 'lc_pend': this.ctx.popText(`ドロー +${ev.pend}`, 'r'); sfx.bust(); await sc.wait(500); return;
+      case 'lc_skip': this.ctx.popText(ev.n > 1 ? 'SKIP ×2 — 2人飛ばし' : 'SKIP！', 'b'); await sc.wait(500); return;
+      case 'lc_rev': this.ctx.popText(ev.n > 1 ? 'REVERSE ×2 — 元通り' : 'REVERSE！ 順番が逆に', 'b'); await sc.wait(500); return;
+      case 'lc_draw': {
+        if (ev.reason === 'forgot') { sfx.bust(); this.ctx.banner(`${name(ev.uid)} 宣言忘れ！`, 'LAST CARD! を言わなかったので 3枚ドロー', 1300, 'red'); await sc.wait(900); }
+        else if (ev.reason === 'symbol') { sfx.bust(); this.ctx.banner(`${name(ev.uid)} は上がれない`, '最後が記号カード — 2枚ドロー', 1300, 'red'); await sc.wait(900); }
+        else if (ev.reason === 'pend') this.ctx.popText(`${name(ev.uid)} は ${ev.n}枚ドロー…`, 'r');
+        this.setDeck(ev.deck);
+        sfx.deal();
+        const n = Math.min(ev.n, 8);
+        if (n) await sc.dealCards([ev.uid], n, () => {});
+        sc.setHandCount(ev.uid, ev.left);
+        if (ev.uid === me) this.renderHand({ ...m });
+        return;
+      }
+      case 'lc_drawn': if (ev.uid === me) this.ctx.popText('引いたカードは出せる！', 'g'); return;
+      case 'lc_out': sfx.special(); await this.ctx.banner(`${name(ev.uid)} 勝ち抜け`, `${ev.rank}抜け`, 1400); return;
+      case 'lc_end': this.ctx.popText(`${name(ev.uid)} の手札が残った…`, 'r'); await sc.wait(600); return;
+    }
+  }
+
+  dispose() {
+    clearInterval(this._spin);
+    const sc = this.ctx.scene;
+    sc.scene.remove(this.pile); sc.scene.remove(this.under); sc.scene.remove(this.ring);
+    this.ctx.hud.innerHTML = '';
+    this.handEls.clear();
+  }
+}

@@ -23,6 +23,10 @@ Firebase未設定でも「オフライン練習（CPU戦）」は遊べます。
 
 INDIAN SUM は `assets/cards/indian-sum/` に n0〜n5 / n10 / n15 / n20 / nm5 / nm10 / night / x2 / max0 / q / back（.png）。
 
+OLD MAID は `assets/cards/old-maid/` に A / 2〜10 / J / Q / K / joker / back（.png）。
+
+LAST CARD は `assets/cards/last-card/` に r1〜r6 / rskip / rrev / rd2（青は b〜、緑は g〜）/ wild / wd4 / back（.png）。
+
 RUSSIAN DECK は `assets/cards/russian-deck/` に dead / odead / revive / attack / sniper / give / cancel / shuffle / skip / reverse / bottom / search / change / ma〜me / mx / back（.png）。
 
 LUCK BUTTON は `assets/cards/luck-button/` に skip.png / reverse.png / discard.png / double.png / danger.png / taboo.png / onehit.png / analyze.png / xray.png / shuffle.png / back.png を置くと差し替わります。
@@ -173,3 +177,23 @@ export const firebaseConfig = {
 - SNIPER 2：指名した相手に連続2ターン（ATTACKと同じく蓄積）／MATCH X：どのMATCHとも組める（X2枚も可）
 - CHANGE 3：上3枚を好きな順番に並べ替え（本人のみ）
 - 高度な設定で各カードの枚数を変更可（DEAD・OPEN DEAD・REVIVEを除く）
+
+## OLD MAID 仕様メモ
+
+- A〜10・J・Q・K 各2枚＋JOKER1枚（27枚）。配った直後にペアは自動で捨てる
+- 手番の人は次の人（席順）の手札から1枚引く。手札が無くなったら勝ち抜け、最後まで持っていた人が敗者
+- 自分の手札はドラッグで並べ替え、クリックで少し上にずらせる（全員に反映）。シャッフルボタンあり
+- 引く人がどのカードにカーソルを合わせているかは全員に表示（CPUは迷う演出）
+- ジジ抜き：JOKER2枚の28枚から1枚を伏せて抜く。推理勝ち抜け：好きな時にジジを指定、正解で勝ち抜け（手札は推理した人の次の人から1枚ずつランダムに配る）、2回外すと即敗者
+- 左上に「捨てられたペア」を表示（推理の手がかり）
+
+## LAST CARD 仕様メモ
+
+- 赤青緑 × (1〜6・SKIP・REVERSE・DRAW 2 各2枚) ＋ WILD 2枚 ＋ WILD DRAW 4 2枚 ＝ 58枚。最初の場札は数字カード
+- 手札が無くなったら勝ち抜け、最後までカードが残った人が敗者（初期手札はオプション、既定7枚）
+- ドロー重ね：D2にD2（色不問）、D2にWD4、WD4にWD4、WD4にD2は指定色と同じ色のみ
+- 引いたカードは、そのカードだけすぐ出せる（出さずに残すことも可）
+- LAST CARD! ボタンは常時表示。残り1枚になるプレイの前に押していないと3枚ドロー
+- まとめ出し（ON：2枚まで）：同じ数字・記号を2枚。SKIP×2で2人飛ばし、REVERSE×2は元通り、D2×2で+4
+- 記号あがり OFF：最後の1枚が記号（数字以外）だと上がれず2枚ドロー
+- 2人の時の REVERSE は SKIP と同じ

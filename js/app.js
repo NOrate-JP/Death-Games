@@ -608,7 +608,7 @@ const App = {
     const auto = m.phase === 'loser' && m.dmg.autoShoot;
     if (!m.cpu[a] && !offline && !auto) return;
     const key = `p${m.eid}:${a}:${offline}`; if (this.driverKey === key) return; this.driverKey = key;
-    let delay = m.cpu[a] ? 650 + Math.random() * 700 : 4000;
+    let delay = m.cpu[a] ? (rules.cpuDelay ? rules.cpuDelay(m, a) : 650 + Math.random() * 700) : 4000;
     if (m.phase === 'loser') delay = auto ? 1800 : m.cpu[a] ? 1500 + Math.random() * 2500 : 7000; // CPUも少し溜めてから撃つ
     setTimeout(() => {
       if (!this.match || this.match.eid !== m.eid) return;
@@ -692,6 +692,7 @@ const App = {
       const md = $('#chooser');
       $('#chooserT').textContent = title;
       $('#chooserOpts').innerHTML = options.map((o, i) => `<button data-i="${i}">${esc(o.label)}</button>`).join('') + '<button class="cancel" data-i="-1">やめる</button>';
+      $('#chooserOpts').classList.toggle('grid', options.length > 8); // 選択肢が多い時はマス目に並べる
       md.classList.add('on');
       md.querySelectorAll('button').forEach((b) => (b.onclick = () => { md.classList.remove('on'); const i = +b.dataset.i; res(i < 0 ? null : options[i].value); }));
     });

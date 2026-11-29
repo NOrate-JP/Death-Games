@@ -7,6 +7,8 @@ import * as sprintBrainRules from './sprint-brain/rules.js';
 import * as luckButtonRules from './luck-button/rules.js';
 import * as indianSumRules from './indian-sum/rules.js';
 import * as russianDeckRules from './russian-deck/rules.js';
+import * as oldMaidRules from './old-maid/rules.js';
+import * as lastCardRules from './last-card/rules.js';
 import { bindRules } from '../match.js';
 
 export const GAMES = {
@@ -16,6 +18,8 @@ export const GAMES = {
   'luck-button': { rules: luckButtonRules, view: () => import('./luck-button/view.js') },
   'indian-sum': { rules: indianSumRules, view: () => import('./indian-sum/view.js') },
   'russian-deck': { rules: russianDeckRules, view: () => import('./russian-deck/view.js') },
+  'old-maid': { rules: oldMaidRules, view: () => import('./old-maid/view.js') },
+  'last-card': { rules: lastCardRules, view: () => import('./last-card/view.js') },
 };
 
 // ロビーに「COMING SOON」として表示するだけの枠

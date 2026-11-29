@@ -57,19 +57,24 @@ function drawFallback(id, def) {
     return c;
   }
   const sp = def.type === 'sp';
-  g.fillStyle = sp ? '#cbb994' : '#ddd2b6'; g.fillRect(0, 0, CARD_W, CARD_H);
+  g.fillStyle = def.bg || (sp ? '#cbb994' : '#ddd2b6'); g.fillRect(0, 0, CARD_W, CARD_H);
+  if (def.bg) { // 色付きカード：中央に斜めの楕円
+    g.save(); g.translate(CARD_W / 2, CARD_H / 2); g.rotate(-0.5);
+    g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.ellipse(0, 0, 78, 128, 0, 0, 7); g.fill();
+    g.restore();
+  }
   // しみ
   for (let i = 0; i < 6; i++) {
     g.fillStyle = `rgba(90,60,30,${Math.random() * 0.08})`;
     g.beginPath(); g.arc(Math.random() * CARD_W, Math.random() * CARD_H, 20 + Math.random() * 50, 0, 7); g.fill();
   }
-  g.strokeStyle = '#2a1a10'; g.lineWidth = 5; g.strokeRect(9, 9, CARD_W - 18, CARD_H - 18);
+  g.strokeStyle = def.bg ? 'rgba(255,255,255,.7)' : '#2a1a10'; g.lineWidth = 5; g.strokeRect(9, 9, CARD_W - 18, CARD_H - 18);
   g.lineWidth = 1.5; g.strokeRect(17, 17, CARD_W - 34, CARD_H - 34);
-  const ink = sp ? '#7a1010' : '#1e1410';
+  const ink = def.ink || (sp ? '#7a1010' : '#1e1410');
   g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
   // 角
   g.font = `24px ${font}`;
-  const corner = def.label.length > 3 ? def.label.slice(0, 3) : def.label;
+  const corner = def.corner || (def.label.length > 3 ? def.label.slice(0, 3) : def.label);
   g.textAlign = 'left'; g.fillText(corner, 24, 36);
   g.save(); g.translate(CARD_W - 24, CARD_H - 36); g.rotate(Math.PI); g.fillText(corner, 0, 0); g.restore();
   g.textAlign = 'center';
@@ -79,7 +84,7 @@ function drawFallback(id, def) {
     fitText(g, def.label, 150, 54, font);
     g.fillText(def.label, CARD_W / 2, CARD_H / 2 - 16);
     // 説明
-    g.font = `13px ${font}`; g.fillStyle = '#3a2418';
+    g.font = `13px ${font}`; g.fillStyle = def.bg ? ink : '#3a2418';
     const words = def.desc || ''; const lines = []; let cur = '';
     for (const ch of words) { cur += ch; if (g.measureText(cur).width > 150) { lines.push(cur.slice(0, -1)); cur = ch; } }
     if (cur) lines.push(cur);
