@@ -1,6 +1,6 @@
 // OLD MAID : 表示（相手の手札から引く・自分の手札の並べ替え／持ち上げ・推理）
 import * as THREE from 'three';
-import { CARD_DEFS, RANKS, RANK_LABEL, rankOf, canGuess, candidates } from './rules.js';
+import { CARD_DEFS, RANKS, RANK_LABEL, rankOf, canGuess, canShuffle, candidates, DICE } from './rules.js';
 import { preloadCards, cardCanvas, cardURL } from '../../card-art.js';
 import { TABLE_Y } from '../../scene/scene.js';
 import { sfx } from '../../audio.js';
@@ -58,8 +58,9 @@ class OldMaidView {
       <div class="cc-turn om" id="omTurn"></div>
       <div class="om-target" id="omTarget"><div class="om-tl" id="omTl"></div><div class="om-row" id="omTrow"></div></div>
       <div class="om-tools" id="omTools"></div>
-      <div class="om-mine" id="omMine"></div>`;
-    this.el = Object.fromEntries(['Board', 'Turn', 'Target', 'Tl', 'Trow', 'Tools', 'Mine'].map((k) => [k.toLowerCase(), h.querySelector('#om' + k)]));
+      <div class="om-mine" id="omMine"></div>
+      <div class="om-dice" id="omDice"></div>`;
+    this.el = Object.fromEntries(['Board', 'Turn', 'Target', 'Tl', 'Trow', 'Tools', 'Mine', 'Dice'].map((k) => [k.toLowerCase(), h.querySelector('#om' + k)]));
     this.bindDrag();
   }
 
@@ -89,7 +90,7 @@ class OldMaidView {
   renderTarget(m) {
     const s = m.sub, t = m.phase === 'round' ? s?.turn : null, me = this.ctx.me;
     const box = this.el.target;
-    if (!t || t.from === me || !s.hands[t.from]) { box.classList.remove('on'); this.el.trow.innerHTML = ''; this.tgEls.clear(); return; }
+    if (!t || t.from === me || !s.hands[t.from] || this.holdTarget) { box.classList.remove('on'); this.el.trow.innerHTML = ''; this.tgEls.clear(); return; }
     box.classList.add('on');
     const mine = t.uid === me && this.inputOn;
     box.classList.toggle('mine', mine);
@@ -197,11 +198,12 @@ class OldMaidView {
   renderTools(m) {
     const me = this.ctx.me, s = m?.sub;
     if (!s?.hands?.[me]?.length || m.phase !== 'round') { this.el.tools.innerHTML = ''; return; }
-    const g = canGuess(m, me);
-    const key = `${g}:${s.miss?.[me] || 0}`;
+    const g = canGuess(m, me), sh = canShuffle(m, me);
+    const key = `${g}:${sh}:${s.miss?.[me] || 0}`;
     if (this._toolKey === key && this.el.tools.innerHTML) return;
     this._toolKey = key;
     this.el.tools.innerHTML = `<button class="btn om-shuf" id="omShuf">シャッフル</button>`
+      + (sh ? `<button class="btn om-sbtn" id="omSbtn">SHUFFLE（匿名・1回だけ）</button>` : '')
       + (g ? `<button class="btn om-guess" id="omGuess">ジジを推理する${s.miss?.[me] ? '（次に外すと負け）' : ''}</button>` : '')
       + `<div class="om-hint">ドラッグで並べ替え ／ クリックで少し上にずらす</div>`;
     this.el.tools.querySelector('#omShuf').onclick = () => {
@@ -210,6 +212,13 @@ class OldMaidView {
       for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
       sfx.rattle?.(6);
       this.commit(o, st.up);
+    };
+    const sb = this.el.tools.querySelector('#omSbtn');
+    if (sb) sb.onclick = async () => {
+      const c = await this.ctx.choose('SHUFFLEボタンを押す？（誰が押したかは公開されない）', [{ value: 'y', label: 'サイコロを振って手札を回す' }]);
+      if (!c || !canShuffle(this.ctx.getMatch(), me)) return;
+      sb.remove();
+      this.ctx.send({ type: 'shuffle' });
     };
     const gb = this.el.tools.querySelector('#omGuess');
     if (gb) gb.onclick = async () => {
@@ -282,6 +291,7 @@ class OldMaidView {
   onQueue(evs, m) {
     // これから演出するカードは先に隠しておく
     for (const e of evs) if (e.t === 'om_draw') this.hideIds.add(e.card);
+    if (evs.some((e) => e.t === 'om_setup')) { this.holdTarget = true; this.el.target.classList.remove('on'); }
     if (evs.some((e) => e.t === 'om_setup')) { this.el.mine.innerHTML = ''; this.myEls.clear(); this.el.tools.innerHTML = ''; this._toolKey = null; this.hold = true; }
   }
 
@@ -315,6 +325,7 @@ class OldMaidView {
         return;
       }
       case 'om_turn': {
+        this.holdTarget = false; this.renderTarget(m);
         this.showTurn({ ...m, sub: { ...m.sub, turn: { uid: ev.uid, from: ev.from } } });
         if (ev.uid === me) sfx.tick();
         await sc.wait(150);
@@ -340,6 +351,31 @@ class OldMaidView {
         }
         sc.setHandCount(ev.uid, ev.left);
         this.renderBoard(m);
+        return;
+      }
+      case 'om_pass': {
+        for (const g of ev.gives) {
+          const mesh = sc.makeCard('__back', cardCanvas(KEY, 'back'), 0.14);
+          sc.flyCard(mesh, g.from, sc.handWorldPos(g.to), 0, 520).then(() => sc.scene.remove(mesh));
+        }
+        if (ev.gives.length) { sfx.deal(); this.ctx.popText('揃ったペアの片方を、1つ前の人へ渡す'); await sc.wait(900); }
+        for (const [u, n] of Object.entries(ev.left)) sc.setHandCount(u, n);
+        return;
+      }
+      case 'om_shuffle': {
+        sfx.special();
+        await this.ctx.banner('SHUFFLE', '誰かがボタンを押した…', 1300, 'blue');
+        await this.rollDice(ev.face);
+        if (!ev.moves.length) { sfx.bust(); this.ctx.popText('MISS — 何も起こらない'); await sc.wait(700); this.el.dice.className = 'om-dice'; return; }
+        this.ctx.popText(`${ev.label}！ 全員の手札が回る`, 'r');
+        await Promise.all(ev.moves.filter((x) => x.from !== x.to).map(async (x) => {
+          const mesh = sc.makeCard('__back', cardCanvas(KEY, 'back'), 0.16);
+          await sc.flyCard(mesh, x.from, sc.handWorldPos(x.to), 0, 700); sc.scene.remove(mesh);
+        }));
+        sfx.rattle?.(8);
+        for (const [u, n] of Object.entries(ev.left)) sc.setHandCount(u, n);
+        this.el.dice.className = 'om-dice';
+        this.local = null; this.renderMine(m); this.renderTarget(m); this.renderBoard(m);
         return;
       }
       case 'om_out': sfx.special(); await this.ctx.banner(`${name(ev.uid)} 勝ち抜け`, ev.byGuess ? '推理的中' : `${ev.rank}抜け`, 1300); return;
@@ -372,6 +408,18 @@ class OldMaidView {
         return;
       }
     }
+  }
+  async rollDice(face) {
+    const box = this.el.dice;
+    box.className = 'om-dice on';
+    for (let i = 0; i < 14; i++) {
+      const f = i === 13 ? face : Math.floor(Math.random() * 6);
+      box.innerHTML = `<div class="om-die ${DICE[f].k ? '' : 'miss'}">${DICE[f].label}</div>`;
+      sfx.tick();
+      await this.ctx.scene.wait(60 + i * 14);
+    }
+    box.classList.add('land');
+    await this.ctx.scene.wait(900);
   }
   flyPair(uid, rank) {
     const sc = this.ctx.scene;

@@ -37,6 +37,9 @@ export const meta = {
     { key: 'multi', label: 'まとめ出し', type: 'select', default: 'off',
       choices: [{ value: 'two', label: 'ON（2枚まで）' }, { value: 'off', label: 'OFF' }],
       note: '同じ数字・記号を2枚まとめて出せる（SKIP×2は2人飛ばし、REVERSE×2は元通り）' },
+    { key: 'burst', label: 'バーストルール', type: 'bool', default: false,
+      note: '手札が設定枚数以上になった瞬間にバースト（敗者）' },
+    { key: 'burstN', label: 'バーストする枚数', type: 'number', min: 5, max: 30, default: 12, showIf: (o) => !!o.burst },
     { key: 'symbolOut', label: '記号あがり', type: 'bool', default: true,
       note: 'OFFだと、最後の1枚が記号カードの時は上がれず2枚ドロー' },
   ],
@@ -61,6 +64,7 @@ export const meta = {
     <h3>オプション</h3>
     <ul>
       <li><b>まとめ出し</b>：同じ数字・記号を2枚まで同時に出せる。SKIP×2は2人飛ばし、REVERSE×2は元通り、DRAW 2×2は4枚</li>
+      <li><b>バーストルール</b>：手札が設定枚数（既定12枚）以上になった瞬間にバーストして敗者</li>
       <li><b>記号あがり</b>：OFFなら、最後の1枚が記号カード（数字以外）の時は上がれず2枚ドロー</li>
     </ul>`,
 };
@@ -84,6 +88,18 @@ function refill(s) {
   s.deck = shuffle(s.discard.splice(0));
   s.discard = [top];
   s.reshuffled = (s.reshuffled || 0) + 1;
+}
+// バースト判定（ドローの直後に呼ぶ）。バーストしたら true
+function burst(m, uid) {
+  const o = m.opts || {};
+  if (!o.burst) return false;
+  const lim = Math.max(5, Math.min(30, o.burstN ?? 12));
+  const n = m.sub.hands[uid].length;
+  if (n < lim) return false;
+  m.sub.turn = null;
+  pushEvent(m, { t: 'lc_burst', uid, n, lim });
+  m.loser = { uid, text: `バースト！（手札${n}枚 ≥ ${lim}枚）` };
+  return true;
 }
 function drawN(m, uid, n) {
   const s = m.sub, got = [];
@@ -170,12 +186,13 @@ export function applyAction(m, uid, a) {
     s.declared[uid] = false;
     if (h.length === 1) {
       if (said) pushEvent(m, { t: 'lc_last', uid });
-      else { const got = drawN(m, uid, 3); pushEvent(m, { t: 'lc_draw', uid, n: got.length, left: h.length, reason: 'forgot', deck: s.deck.length }); }
+      else { const got = drawN(m, uid, 3); pushEvent(m, { t: 'lc_draw', uid, n: got.length, left: h.length, reason: 'forgot', deck: s.deck.length }); if (burst(m, uid)) return; }
     }
     // 記号あがり禁止
     if (!h.length && !(m.opts?.symbolOut ?? true) && ids.some(isSymbol)) {
       const got = drawN(m, uid, 2);
       pushEvent(m, { t: 'lc_draw', uid, n: got.length, left: h.length, reason: 'symbol', deck: s.deck.length });
+      if (burst(m, uid)) return;
     }
     // 効果
     let skip = 0;
@@ -198,11 +215,13 @@ export function applyAction(m, uid, a) {
       const got = drawN(m, uid, n);
       s.declared[uid] = false;
       pushEvent(m, { t: 'lc_draw', uid, n: got.length, left: h.length, reason: 'pend', deck: s.deck.length });
+      if (burst(m, uid)) return;
       return beginTurn(m, stepFrom(m, uid, 1));
     }
     const got = drawN(m, uid, 1);
     s.declared[uid] = false;
     pushEvent(m, { t: 'lc_draw', uid, n: got.length, left: h.length, reason: 'normal', deck: s.deck.length });
+    if (burst(m, uid)) return;
     if (got.length && canPlayFirst(s, got[0])) { s.drawn = got[0]; pushEvent(m, { t: 'lc_drawn', uid }); return; }
     return beginTurn(m, stepFrom(m, uid, 1));
   }
@@ -261,6 +280,7 @@ export function describeEvent(ev, name) {
     case 'lc_play': return `${name(ev.uid)} ▶ ${ev.cards.map(cardName).join('＋')}${isWild(ev.cards[ev.cards.length - 1]) ? `（${COLOR_NAME[ev.color]}を指定）` : ''}`;
     case 'lc_last': return `${name(ev.uid)}「LAST CARD!」`;
     case 'lc_draw': return ev.reason === 'forgot' ? `${name(ev.uid)} は宣言忘れで ${ev.n}枚ドロー` : ev.reason === 'symbol' ? `${name(ev.uid)} は記号で上がれず ${ev.n}枚ドロー` : `${name(ev.uid)} が ${ev.n}枚ドロー`;
+    case 'lc_burst': return `${name(ev.uid)} バースト！（${ev.n}枚）`;
     case 'lc_out': return `${name(ev.uid)} 勝ち抜け（${ev.rank}抜け）`;
     case 'lc_rev': return ev.n === 2 ? 'REVERSE×2 — 順番は元のまま' : '順番が逆になった';
     default: return null;

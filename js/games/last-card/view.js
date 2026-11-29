@@ -93,7 +93,8 @@ class LastCardView {
     this.el.top.innerHTML = `<span class="k">場の色</span><span class="lc-chip" style="background:${COLOR_HEX[c] || '#444'}">${COLOR_NAME[c] || '—'}</span>`
       + `<span class="k">山札</span><b>${s.deck.length}</b>`
       + (s.pend ? `<span class="lc-pend">ドロー +${s.pend}</span>` : '')
-      + `<span class="k">${s.dir > 0 ? '⟳ 時計回り' : '⟲ 逆回り'}</span>`;
+      + `<span class="k">${s.dir > 0 ? '⟳ 時計回り' : '⟲ 逆回り'}</span>`
+      + (m.opts?.burst ? `<span class="k lc-bl">バースト ${m.opts.burstN ?? 12}枚</span>` : '');
     this.setDeck(s.deck.length);
     this.setPile(s.discard, c);
   }
@@ -110,6 +111,8 @@ class LastCardView {
     this.el.turn.textContent = t;
     const b = [];
     for (const u of m.seats) if (m.alive[u] && s.hands[u]?.length === 1) b.push(`<span class="bdg r">${this.ctx.name(u)}：残り1枚</span>`);
+    const lim = m.opts?.burst ? (m.opts.burstN ?? 12) : 0;
+    if (lim) for (const u of m.seats) if (m.alive[u] && (s.hands[u]?.length || 0) >= lim - 2) b.push(`<span class="bdg r">${this.ctx.name(u)}：バーストまであと${lim - s.hands[u].length}枚</span>`);
     this.el.badges.innerHTML = b.join('');
   }
 
@@ -269,6 +272,7 @@ class LastCardView {
         return;
       }
       case 'lc_drawn': if (ev.uid === me) this.ctx.popText('引いたカードは出せる！', 'g'); return;
+      case 'lc_burst': this.ctx.alarmNow(); await this.ctx.reveal({ img: cardURL(KEY, 'back'), text: `${name(ev.uid)} の手札が ${ev.n}枚 — バースト！`, ms: 1600, forced: true }); return;
       case 'lc_out': sfx.special(); await this.ctx.banner(`${name(ev.uid)} 勝ち抜け`, `${ev.rank}抜け`, 1400); return;
       case 'lc_end': this.ctx.popText(`${name(ev.uid)} の手札が残った…`, 'r'); await sc.wait(600); return;
     }

@@ -18,6 +18,11 @@ export const meta = {
   options: [
     { key: 'jiji', label: 'ジジ抜き', type: 'bool', default: false,
       note: 'JOKERを2枚にした28枚から1枚を伏せて抜く（何が抜かれたかは誰にも分からない）' },
+    { key: 'startMode', label: '開始時の手札', type: 'select', default: 'discard',
+      choices: [{ value: 'discard', label: '捨てる' }, { value: 'pass', label: '渡す' }, { value: 'adjust', label: '調整' }],
+      note: '捨てる：揃ったペアを捨てる ／ 渡す：ペアの片方を手番順で1つ前の人へ ／ 調整：同じ枚数・ペア無しで配る' },
+    { key: 'shuffleBtn', label: 'SHUFFLEボタン', type: 'bool', default: false, showIf: (o) => !o.jiji,
+      note: 'JOKERを持っている人が匿名で押せる（1ラウンド1回・残り3人以上）。サイコロの出目で全員の手札を回す' },
     { key: 'deduce', label: '推理勝ち抜け', type: 'bool', default: false, showIf: (o) => !!o.jiji,
       note: '好きな時に「ジジ」を指定。当たれば勝ち抜け（手札は配られる）／2回外すと即負け' },
   ],
@@ -75,13 +80,40 @@ export function startRound(m) {
   // 配る（スタートの人から）
   const order = []; const si = m.seats.indexOf(start);
   for (let k = 0; k < m.seats.length; k++) { const u = m.seats[(si + k) % m.seats.length]; if (m.alive[u]) order.push(u); }
-  deck.forEach((c, i) => hands[order[i % order.length]].push(c));
-  m.sub = { hands, up, pairs: [], jiji, miss: {}, out: [], turn: null, turnNo: 0, aim: null };
+  const mode = o.startMode || 'discard';
+  if (mode === 'adjust') { // 同じ枚数（差は最大1）かつペアなしで配る
+    const groups = {};
+    for (const c of deck) (groups[rankOf(c)] ||= []).push(c);
+    const gl = shuffle(Object.values(groups)).sort((a, b) => b.length - a.length); // ペアから先に
+    for (const g of gl) {
+      const pool = shuffle(order.slice()).sort((a, b) => hands[a].length - hands[b].length);
+      g.forEach((c, k) => hands[pool[k % pool.length]].push(c));
+    }
+  } else deck.forEach((c, i) => hands[order[i % order.length]].push(c));
+  m.sub = { hands, up, pairs: [], jiji, miss: {}, out: [], turn: null, turnNo: 0, aim: null, shufUsed: {} };
   const s = m.sub;
   const dealt = Object.fromEntries(al.map((u) => [u, hands[u].length]));
-  pushEvent(m, { t: 'om_setup', players: order, dealt, jiji: !!jiji, start });
+  pushEvent(m, { t: 'om_setup', players: order, dealt, jiji: !!jiji, start, mode });
+  for (const u of al) shuffle(hands[u]);
+  if (mode === 'pass') { // ペアの片方を、自分が引く相手（手番の逆方向＝次の席の人）へ渡す
+    const nextOf = (u) => order[(order.indexOf(u) + 1) % order.length];
+    const pairsOf = (u) => { const by = {}; for (const c of hands[u]) (by[rankOf(c)] ||= []).push(c); return Object.values(by).filter((x) => x.length >= 2); };
+    const gives = [];
+    let todo = order.flatMap((u) => pairsOf(u).map((ids) => ({ from: u, card: ids[0] }))); // まず全員同時
+    for (let loop = 0; todo.length && loop < 50; loop++) {
+      for (const g of todo) {
+        const to = nextOf(g.from);
+        hands[g.from].splice(hands[g.from].indexOf(g.card), 1);
+        hands[to].splice(Math.floor(Math.random() * (hands[to].length + 1)), 0, g.card);
+        gives.push({ from: g.from, to });
+      }
+      // 万一揃ったら、また1枚を次へ回す
+      todo = order.flatMap((u) => pairsOf(u).map((ids) => ({ from: u, card: ids[0] })));
+    }
+    pushEvent(m, { t: 'om_pass', gives, left: Object.fromEntries(al.map((u) => [u, hands[u].length])) });
+  }
   const discards = {};
-  for (const u of al) { shuffle(hands[u]); discards[u] = discardPairs(s, u); }
+  for (const u of al) discards[u] = discardPairs(s, u);
   pushEvent(m, { t: 'om_pairs0', discards, left: Object.fromEntries(al.map((u) => [u, hands[u].length])) });
   for (const u of al) if (!hands[u].length) { s.out.push(u); pushEvent(m, { t: 'om_out', uid: u, rank: s.out.length }); }
   if (checkEnd(m)) return;
@@ -136,6 +168,7 @@ export function applyAction(m, uid, a) {
     return;
   }
   if (a.type === 'guess') return guess(m, uid, a.rank);
+  if (a.type === 'shuffle') return shuffleHands(m, uid);
   if (a.type === 'draw') {
     if (!s.turn || s.turn.uid !== uid) throw new Error('not your turn');
     const from = s.turn.from, fh = s.hands[from];
@@ -197,6 +230,29 @@ function guess(m, uid, rank) {
   else if (!isActive(m, t.from) || t.from !== nextActive(m, t.uid)) beginTurn(m, t.uid);
 }
 
+// ---- SHUFFLEボタン ----
+export const DICE = [{ k: 1, d: 1, label: '右1' }, { k: 2, d: 1, label: '右2' }, { k: 1, d: -1, label: '左1' }, { k: 2, d: -1, label: '左2' }, { k: 0, label: 'MISS' }, { k: 0, label: 'MISS' }];
+export const canShuffle = (m, uid) => !!(m.opts?.shuffleBtn && !m.opts?.jiji && m.phase === 'round' && m.sub?.turn
+  && isActive(m, uid) && !m.sub.shufUsed?.[uid] && activeList(m).length >= 3 && m.sub.hands[uid].some((c) => rankOf(c) === 'joker'));
+function shuffleHands(m, uid) {
+  const s = m.sub;
+  if (!canShuffle(m, uid)) throw new Error('cannot shuffle');
+  (s.shufUsed ||= {})[uid] = true;
+  const face = Math.floor(Math.random() * 6), f = DICE[face];
+  const act = activeList(m); // 席順（右＝手番が進む方向）
+  const moves = [];
+  if (f.k) {
+    const n = act.length, oldH = act.map((u) => s.hands[u]), oldU = act.map((u) => s.up[u] || []);
+    act.forEach((u, i) => {
+      const j = ((i - f.d * f.k) % n + n) % n; // f.k人ぶん手前の人の手札が回ってくる
+      s.hands[u] = oldH[j]; s.up[u] = oldU[j];
+      moves.push({ from: act[j], to: u });
+    });
+    s.aim = null;
+  }
+  pushEvent(m, { t: 'om_shuffle', face, label: f.label, moves, left: Object.fromEntries(act.map((u) => [u, s.hands[u].length])) });
+}
+
 // 公開情報（捨てられたペア）から見た「ジジ候補」
 export function candidates(s) {
   const done = new Set(s.pairs);
@@ -212,6 +268,7 @@ export function cpuAction(m, uid) {
     if (c.length === 1) return { type: 'guess', rank: c[0] };
     if (miss === 0 && c.length <= 2 && Math.random() < 0.4) return { type: 'guess', rank: pick(c) };
   }
+  if (canShuffle(m, uid) && Math.random() < 0.3) return { type: 'shuffle' };
   const fh = s.hands[s.turn.from];
   // 少し上にずらされたカードは「罠」かもしれない…CPUはやや避ける
   const up = new Set(s.up[s.turn.from] || []);
@@ -229,6 +286,8 @@ export function describeEvent(ev, name) {
     case 'om_draw': return `${name(ev.uid)} が ${name(ev.from)} から1枚引いた${ev.pair ? ` → ${RANK_LABEL(ev.pair)} のペアを捨てた` : ''}`;
     case 'om_out': return `${name(ev.uid)} 勝ち抜け（${ev.rank}抜け）`;
     case 'om_guess': return `${name(ev.uid)} の推理「ジジは ${RANK_LABEL(ev.rank)}」 → ${ev.ok ? '正解！' : `外れ（${ev.miss}回目）`}`;
+    case 'om_pass': return ev.gives.length ? `ペアの片方を渡した（${ev.gives.length}枚）` : null;
+    case 'om_shuffle': return `誰かが SHUFFLE！ → サイコロ「${ev.label}」`;
     case 'om_spread': return `${name(ev.from)} の手札を配った`;
     case 'om_last': return ev.jiji ? `抜かれていたカード（ジジ）は ${RANK_LABEL(ev.jiji.split('.')[0])}` : null;
     default: return null;

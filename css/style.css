@@ -583,3 +583,11 @@ input { background: #120a08; border: 2px solid var(--line); color: var(--text); 
 #chooserOpts.grid { display: grid; grid-template-columns: repeat(4, minmax(110px, 1fr)); max-width: 640px; }
 #chooserOpts.grid button { font-size: 14px; padding: 8px 4px; }
 #chooserOpts.grid button.cancel { grid-column: 1 / -1; }
+.om-sbtn { background: #4a1a5a; border-color: #d08aff; color: #fff; }
+.om-dice { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); display: none; z-index: 8; pointer-events: none; }
+.om-dice.on { display: block; }
+.om-die { width: 150px; height: 150px; display: grid; place-items: center; background: #f0ece0; color: #1a1210; border: 6px solid #2a1a10; border-radius: 18px; font-family: var(--title); font-size: 40px; box-shadow: 0 10px 30px rgba(0,0,0,.8); }
+.om-die.miss { color: #a01818; }
+.om-dice.land .om-die { animation: dieLand .4s ease-out; box-shadow: 0 0 0 6px #ffd27a, 0 10px 30px rgba(0,0,0,.8); }
+@keyframes dieLand { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
+.lc-bl { color: #ff8a7a !important; }
