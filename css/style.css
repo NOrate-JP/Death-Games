@@ -591,3 +591,97 @@ input { background: #120a08; border: 2px solid var(--line); color: var(--text); 
 .om-dice.land .om-die { animation: dieLand .4s ease-out; box-shadow: 0 0 0 6px #ffd27a, 0 10px 30px rgba(0,0,0,.8); }
 @keyframes dieLand { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
 .lc-bl { color: #ff8a7a !important; }
+
+/* ===================================================================
+   スマホ対応（html.phone / html.portrait は app.js が付ける）
+   =================================================================== */
+html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+button, .btn, select, .hand-card, .om-card, .om-back { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#game, #stage canvas { touch-action: none; -webkit-user-select: none; user-select: none; }
+.phone-only { display: none; }
+.menu-btn { display: none; }
+.rotate-hint { display: none; }
+
+/* タッチ端末では「ホバーしっぱなし」を無効化（拡大は1回目のタップ＝.peek で行う） */
+@media (hover: none) {
+  .hand-card:hover .hc-in { transform: none; }
+  .hand-card:hover .hc-tip { display: none; }
+  .hand-card.peek .hc-in { transform: scale(1.45); }
+  .hand-card.peek .hc-tip { display: block; }
+  .cc-hand:hover .hand-card:not(:hover) .hc-in, .hand-fan:hover .hand-card:not(:hover) .hc-in { filter: none; }
+  .cc-hand:has(.peek) .hand-card:not(.peek) .hc-in, .hand-fan:has(.peek) .hand-card:not(.peek) .hc-in { filter: brightness(.72); }
+  .om-target.mine .om-back:hover { transform: none; }
+  .om-target.mine .om-back.up:hover { transform: translateY(-22px); }
+}
+
+/* ---- ゲーム画面：HUD全体を画面サイズに合わせて縮小 ---- */
+.phone #gameHud, .phone .hud-tl, .phone .hud-tr, .phone .banner, .phone .reveal, .phone .chooser .panel,
+.phone .pop-layer, .phone .shoot-btn, .phone .result .panel, .phone .cam-bar, .phone .caption, .phone .log, .phone .you-died { zoom: var(--uiz, 1); }
+.phone .hud-tl { left: max(8px, env(safe-area-inset-left)); top: 6px; font-size: 13px; }
+.phone .hud-mode { display: none; }
+.phone .hud-tr { right: max(6px, env(safe-area-inset-right)); top: 6px; flex-direction: column; align-items: flex-end; gap: 4px; z-index: 30; }
+.phone .hud-tr > * { display: none; }
+.phone .hud-tr .menu-btn { display: block; font-size: 22px; line-height: 1; padding: 6px 12px; background: rgba(0,0,0,.6); }
+.phone.menu-open .hud-tr > * { display: block; min-width: 110px; font-size: 16px; padding: 8px 10px; background: rgba(10,6,4,.95); }
+.phone.menu-open .hud-tr .menu-btn { min-width: 0; padding: 6px 12px; font-size: 22px; }
+.phone .log { display: none; }
+.phone.log-open .log { display: block; top: 50px; right: 6px; width: 300px; max-height: 60vh; background: rgba(0,0,0,.85); z-index: 25; }
+.phone .chooser .panel { max-height: 92vh; overflow-y: auto; }
+.phone .cam-bar { bottom: auto; top: 64px; left: 8px; max-width: 46vw; }
+.phone .shoot-btn { bottom: 30px; }
+.phone .rotate-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 40; background: rgba(10,6,4,.95); border: 2px solid var(--gold); padding: 16px 18px; text-align: center; font-size: 15px; flex-direction: column; gap: 10px; align-items: center; width: 80vw; }
+.phone.portrait .rotate-hint.on { display: flex; }
+.rotate-hint span { font-size: 34px; }
+
+/* ---- タイトル・ロビー ---- */
+.phone .title-box, .phone .room-grid { max-width: 100vw; }
+.phone .game-tile { padding: 10px; }
+.phone.portrait .room-grid { padding: 8px; gap: 10px; }
+.phone .room-head { padding: 8px 10px; gap: 8px; flex-wrap: wrap; }
+.phone .room-head .logo.small { font-size: 70%; }
+.phone .code-box { gap: 6px; font-size: 12px; }
+.phone .code-box b { font-size: 22px; letter-spacing: .15em; }
+.phone .room-grid { padding: 10px; gap: 10px; }
+.phone:not(.portrait) .room-grid { grid-template-columns: 1fr 1fr; }
+.phone:not(.portrait) .room-grid > :first-child { grid-row: span 2; }
+.phone .gt-name { font-size: 15px; } .phone .gt-sub { font-size: 11px; }
+.phone .panel { padding: 12px; }
+.seat-label { transform-origin: 50% 100%; }
+.phone { --lbz: max(.62, var(--uiz)); }
+.phone .hud-game { font-size: 70%; }
+/* ズーム中の要素では vw/vh が縮むので、補正した単位で上書き */
+.phone { --vw: calc(1vw / var(--uiz, 1)); --vh: calc(1vh / var(--uiz, 1)); }
+.phone .cc-hand { max-width: calc(96 * var(--vw)); }
+.phone .hand-fan { max-width: calc(99 * var(--vw)); padding: 0 10px; }
+.phone .ld-ctrl { width: min(760px, calc(100 * var(--vw) - 16px)); }
+.phone .ld-mine { max-width: calc(96 * var(--vw)); }
+.phone .is-ctrl { width: min(760px, calc(100 * var(--vw) - 16px)); }
+.phone .is-board { max-width: calc(94 * var(--vw)); }
+.phone .rd-bar { width: min(560px, calc(92 * var(--vw))); }
+.phone .rd-mc { max-width: calc(90 * var(--vw)); }
+.phone .sb-screen { width: calc(97 * var(--vw)); height: calc(92 * var(--vh)); border-radius: 20px; }
+.phone.portrait .sb-main { flex-direction: column; }
+.phone.portrait .sb-side { width: auto; flex-direction: row; flex-wrap: wrap; order: -1; }
+.phone.portrait .sb-side .sb-sh { width: 100%; }
+.phone.portrait .sb-p { flex: 1 1 22%; min-width: 0; }
+.hand-card { margin: 0 var(--hm, -9px); }
+.om-card, .om-back { margin: 0 var(--hm, -4px); }
+.seat-label.edge .nm { border-style: dashed; opacity: .85; }
+.phone .shoot-btn .sb-sub { display: none; }
+.phone .rd-pos input[type=range] { height: 34px; }
+/* 縦持ち：テーブル下の空きスペースに操作類を集める */
+.phone.portrait .cc-turn { bottom: 262px; white-space: normal; text-align: center; width: max-content; max-width: calc(92 * var(--vw)); }
+.phone.portrait .cc-badges { bottom: 236px; flex-wrap: wrap; justify-content: center; max-width: calc(94 * var(--vw)); }
+.phone.portrait .cc-turn.ld { bottom: 330px; }
+.phone.portrait .cc-turn.is { bottom: 300px; }
+.phone.portrait .cc-turn.om { bottom: 262px; }
+.phone.portrait .rd-act { right: 16px; bottom: 320px; }
+.phone.portrait .lc-say { left: 16px; bottom: 320px; }
+.phone.portrait .om-tools { bottom: 330px; }
+.phone.portrait .om-board { top: 90px; }
+.phone.portrait .is-seen { top: 90px; }
+.phone.portrait .rd-peek, .phone.portrait .om-board { top: 90px; }
+/* ロビー：スマホではゲーム開始ボタンを画面右下に固定 */
+.phone #room #btnStart { position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); z-index: 15; width: auto; padding: 12px 26px; box-shadow: 0 4px 18px rgba(0,0,0,.8), 0 0 0 2px #000; }
+.phone #room { padding-bottom: 70px; }
+.phone #room .panel { backdrop-filter: none; background: rgba(18, 10, 8, .9); } /* 固定ボタンが panel 基準にならないように */

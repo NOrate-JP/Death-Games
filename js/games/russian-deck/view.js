@@ -260,6 +260,7 @@ class RussianDeckView {
       box.className = 'rd-modal on';
       box.innerHTML = `<div class="rd-mh">${placing === 'revive' ? 'REVIVE！ DEAD を山札のどこに戻す？（他の人には見えません）' : 'OPEN DEAD を山札のどこに戻す？（位置は全員に公開されます）'}</div>
         <div class="rd-pos"><input type="range" min="1" max="${n + 1}" value="1" id="rdPos"><div>上から <b id="rdPosV">1</b> 枚目（全${n + 1}か所）</div></div>
+        <div class="rd-qb"><button data-d="-1">◀ 1つ上</button><button data-d="1">1つ下 ▶</button></div>
         <div class="rd-qb"><button data-q="1">一番上</button><button data-q="2">2枚目</button><button data-q="mid">真ん中</button><button data-q="end">一番下</button><button data-q="rand">ランダム</button></div>
         <button class="btn" id="rdPlace">ここに戻す</button>`;
       const inp = box.querySelector('#rdPos'), v = box.querySelector('#rdPosV');
@@ -269,6 +270,7 @@ class RussianDeckView {
         inp.value = q === 'mid' ? Math.ceil((n + 1) / 2) : q === 'end' ? n + 1 : q === 'rand' ? 1 + Math.floor(Math.random() * (n + 1)) : q;
         v.textContent = inp.value;
       }));
+      box.querySelectorAll('[data-d]').forEach((b) => (b.onclick = () => { inp.value = Math.max(1, Math.min(n + 1, +inp.value + +b.dataset.d)); v.textContent = inp.value; }));
       box.querySelector('#rdPlace').onclick = () => { if (!this.inputOn) return; this.inputOn = false; box.className = 'rd-modal'; this._modalKey = null; this.ctx.send({ type: placing === 'revive' ? 'place' : 'oplace', pos: +inp.value - 1 }); };
       return;
     }

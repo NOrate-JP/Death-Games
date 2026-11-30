@@ -28,7 +28,7 @@ class IndianSumView {
     await preloadCards(KEY, CARD_DEFS);
     this.ctx.scene.setBackCanvas(cardCanvas(KEY, 'back'));
     this.ctx.scene.labelLift = 0.7; // 名前表示を頭上のカードより上に
-    this.showList = false;
+    this.showList = document.documentElement.classList.contains('portrait'); // 縦持ちでは横の人の頭上が見えないので最初から一覧
     this.buildHud();
   }
 

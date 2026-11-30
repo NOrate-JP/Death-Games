@@ -2,7 +2,11 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0605">
 <title>DEATH GAMES</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -85,8 +89,11 @@
     <div class="hud-mode">PENALTY：<span id="hudMode"></span></div>
     <div id="hudMe" class="hud-me"></div>
   </div>
-  <div class="hud-tr">
+  <div class="hud-tr" id="hudTr">
+    <button id="btnMenu" class="btn ghost sm menu-btn" aria-label="メニュー">≡</button>
     <button id="btnMute" class="btn ghost sm">音</button>
+    <button id="btnLog" class="btn ghost sm phone-only">ログ</button>
+    <button id="btnFull" class="btn ghost sm phone-only">全画面</button>
     <select id="selPixel" title="画質"><option value="1">ドット：なし</option><option value="1.5">ドット：極小</option><option value="2">ドット：小</option><option value="3">ドット：中</option><option value="4">ドット：大</option></select>
     <button id="btnGameRules" class="btn ghost sm">ルール</button>
     <button id="btnExit" class="btn ghost sm">退出</button>
@@ -100,6 +107,7 @@
   <div id="reveal" class="reveal"><img id="revealImg" alt=""><div id="revealWho"></div></div>
   <button id="shootBtn" class="shoot-btn"><span class="sb-main">引き金を引く</span><span class="sb-sub">クリック / SPACE</span></button>
   <div id="youDied" class="you-died">YOU DIED</div>
+  <div id="rotateHint" class="rotate-hint"><span>📱↻</span>横向きにすると遊びやすくなります<button id="btnHintClose" class="btn ghost sm">OK</button></div>
   <div id="chooser" class="chooser"><div class="panel"><div id="chooserT"></div><div id="chooserOpts"></div></div></div>
   <div id="result" class="result"><div class="panel">
     <h2>GAME OVER</h2><div id="resultBody"></div>

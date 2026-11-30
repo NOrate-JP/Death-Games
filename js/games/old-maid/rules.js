@@ -20,7 +20,7 @@ export const meta = {
       note: 'JOKERを2枚にした28枚から1枚を伏せて抜く（何が抜かれたかは誰にも分からない）' },
     { key: 'startMode', label: '開始時の手札', type: 'select', default: 'discard',
       choices: [{ value: 'discard', label: '捨てる' }, { value: 'pass', label: '渡す' }, { value: 'adjust', label: '調整' }],
-      note: '捨てる：揃ったペアを捨てる ／ 渡す：ペアの片方を手番順で1つ前の人へ ／ 調整：同じ枚数・ペア無しで配る' },
+      note: '捨てる：揃ったペアを捨てる ／ 渡す：ペアの片方を自分が引く相手（次の席）へ ／ 調整：同じ枚数・ペア無しで配る' },
     { key: 'shuffleBtn', label: 'SHUFFLEボタン', type: 'bool', default: false, showIf: (o) => !o.jiji,
       note: 'JOKERを持っている人が匿名で押せる（1ラウンド1回・残り3人以上）。サイコロの出目で全員の手札を回す' },
     { key: 'deduce', label: '推理勝ち抜け', type: 'bool', default: false, showIf: (o) => !!o.jiji,

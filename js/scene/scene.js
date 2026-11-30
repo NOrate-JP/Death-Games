@@ -144,7 +144,15 @@ export class TableScene {
     this.renderer.setSize(rw, rh, false);
     this.rt.setSize(rw, rh);
     this.postU.uRes.value.set(rw, rh);
-    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.camera.aspect = w / h;
+    // 縦長・狭い画面では、横の見える範囲がPC（16:9）に近づくよう視野角を広げる
+    const a = w / h, base = 56;
+    const want = Math.atan(Math.tan(THREE.MathUtils.degToRad(base / 2)) * Math.min(1.5, 16 / 9) / a) * 2;
+    this.camera.fov = a >= 1.5 ? base : Math.min(this.portraitMax || 92, THREE.MathUtils.radToDeg(want));
+    const was = this.narrow;
+    this.narrow = a < 1;
+    this.camera.updateProjectionMatrix();
+    if (was !== undefined && was !== this.narrow && this.mode && this.mode.kind === 'seat') this.setView(this.mode, true);
   }
 
   // ---------- 部屋 ----------
@@ -548,7 +556,10 @@ export class TableScene {
       const st = this.seats.get(mode.uid);
       if (st) {
         const dir = st.pos.clone().setY(0).normalize();
-        if (st.isMe) return { pos: dir.clone().multiplyScalar(SEAT_R + 0.05).setY(1.42), look: V(0, TABLE_Y + 0.22, 0).addScaledVector(dir, -0.55) };
+        if (st.isMe) {
+          if (this.narrow) return { pos: dir.clone().multiplyScalar(SEAT_R + 0.75).setY(2.35), look: V(0, TABLE_Y - 0.05, 0).addScaledVector(dir, -0.05) };
+          return { pos: dir.clone().multiplyScalar(SEAT_R + 0.05).setY(1.42), look: V(0, TABLE_Y + 0.22, 0).addScaledVector(dir, -0.55) };
+        }
         return { pos: dir.clone().multiplyScalar(SEAT_R + 0.4).setY(1.68), look: V(0, TABLE_Y + 0.15, 0).addScaledVector(dir, -0.4) };
       }
     }
@@ -592,7 +603,7 @@ export class TableScene {
       const ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
       const hit = ray.intersectObjects(this.pickables, false)[0];
-      if (hit) this.onPick(hit.object.userData);
+      if (hit) this.onPick(hit.object.userData, e);
     });
     // マウスを乗せた3Dオブジェクト（ボタンのハイライト用）
     this.onHover = null;
@@ -767,7 +778,12 @@ export class TableScene {
       v.project(this.camera);
       if (v.z > 1 || v.z < -1) { st.label.style.visibility = 'hidden'; continue; }
       st.label.style.visibility = '';
-      st.label.style.transform = `translate(-50%,-100%) translate(${(v.x * 0.5 + 0.5) * w}px,${(-v.y * 0.5 + 0.5) * h}px)`;
+      let x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
+      // 画面外の席（縦持ちのスマホで左右の人など）も、名札だけは端に寄せて見せる
+      const out = x < 0 || x > w;
+      if (this.narrow) { const mg = 44; x = Math.max(mg, Math.min(w - mg, x)); y = Math.max(70, Math.min(h * 0.6, y)); }
+      st.label.classList.toggle('edge', this.narrow && out);
+      st.label.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%) scale(var(--lbz, 1))`;
     }
   }
 }

@@ -32,6 +32,7 @@ const App = {
 
   // ================= タイトル =================
   init() {
+    this.setupDevice();
     sfx.setMuted(store.muted);
     document.addEventListener('pointerdown', () => sfx.unlock(), { once: true });
     $('#nameInput').value = store.name;
@@ -46,6 +47,27 @@ const App = {
       ['#btnCreate', '#btnJoin', '#btnWatch'].forEach((s) => ($(s).disabled = true));
     }
     this.show('title');
+  },
+  // ---- スマホ対応：画面サイズに応じて phone / portrait クラスと UI 倍率を付ける ----
+  setupDevice() {
+    const root = document.documentElement;
+    const apply = () => {
+      const w = window.innerWidth, h = window.innerHeight;
+      const phone = Math.min(w, h) <= 560 || (w <= 900 && matchMedia('(pointer: coarse)').matches);
+      const portrait = h > w;
+      root.classList.toggle('phone', phone);
+      root.classList.toggle('portrait', phone && portrait);
+      // ゲーム中のHUDはPC（1280×720）基準で作っているので、画面に合わせて縮小する
+      const z = phone ? Math.max(0.5, Math.min(1, portrait ? w / 560 : Math.min(w / 1180, h / 600))) : 1;
+      root.style.setProperty('--uiz', z.toFixed(3));
+      if (!phone) root.classList.remove('menu-open', 'log-open');
+    };
+    apply();
+    addEventListener('resize', apply);
+    addEventListener('orientationchange', () => setTimeout(apply, 250));
+    // ダブルタップ拡大・長押しメニューを防ぐ
+    document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('contextmenu', (e) => { if (e.target.closest('#game')) e.preventDefault(); });
   },
   show(id) {
     this.screen = id;
@@ -391,6 +413,21 @@ const App = {
     const q = $('#selPixel'); q.value = String(store.pixel);
     q.onchange = () => { store.pixel = +q.value; this.scene?.setPixel(+q.value); };
     $('#btnGameRules').onclick = () => this.showRules(this.match?.gameId || 'count-cards');
+    const root = document.documentElement;
+    $('#btnMenu').onclick = () => root.classList.toggle('menu-open');
+    $('#btnLog').onclick = () => { root.classList.toggle('log-open'); root.classList.remove('menu-open'); };
+    $('#btnFull').style.display = document.fullscreenEnabled ? '' : 'none';
+    $('#btnFull').onclick = () => {
+      root.classList.remove('menu-open');
+      if (document.fullscreenElement) document.exitFullscreen?.();
+      else document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
+    };
+    // ゲーム中の操作をしたらメニューは閉じる
+    $('#gameHud').addEventListener('pointerdown', () => root.classList.remove('menu-open'));
+    $('#hudTr').addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON' && e.target.id !== 'btnMenu') root.classList.remove('menu-open'); });
+    // 縦持ちの案内（1回閉じたら出さない）
+    $('#btnHintClose').onclick = () => { localStorage.setItem('dg_rotHint', '1'); $('#rotateHint').classList.remove('on'); };
+    if (!localStorage.getItem('dg_rotHint')) $('#rotateHint').classList.add('on');
     $('#btnExit').onclick = () => { if (confirm('部屋から退出しますか？（試合中の場合、あなたの手番は自動で進みます）')) this.leave(); };
   },
 

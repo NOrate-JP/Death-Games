@@ -41,7 +41,18 @@ class LuckButtonView {
     this.buildFinger();
     this.buildHud();
     this.pulseMarkers();
-    sc.onPick = (d) => { if (d && d.lbButton !== undefined) this.tryPress(d.lbButton); };
+    sc.onPick = (d, e) => {
+      if (!d || d.lbButton === undefined) return;
+      const i = d.lbButton;
+      // タッチ操作は押し間違いが怖いので「1回目のタップで選択 → 同じボタンをもう一度タップで押す」
+      if (e && e.pointerType !== 'mouse' && this.hover !== i) {
+        if (!this.canPress(this.lastM) || this.lastM.sub.pressed[i]) return;
+        this.hover = i; this.paintButtons(this.lastM);
+        this.ctx.popText('もう一度タップで押す');
+        return;
+      }
+      this.tryPress(i);
+    };
     sc.onHover = (d) => {
       const i = d && d.lbButton !== undefined ? d.lbButton : -1;
       if (i === this.hover) return;

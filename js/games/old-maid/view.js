@@ -4,6 +4,7 @@ import { CARD_DEFS, RANKS, RANK_LABEL, rankOf, canGuess, canShuffle, candidates,
 import { preloadCards, cardCanvas, cardURL } from '../../card-art.js';
 import { TABLE_Y } from '../../scene/scene.js';
 import { sfx } from '../../audio.js';
+import { fitRow } from '../../hand-ui.js';
 
 const KEY = 'old-maid';
 
@@ -104,8 +105,10 @@ class OldMaidView {
       if (!b) {
         b = document.createElement('button'); b.className = 'om-back';
         b.innerHTML = `<img src="${cardURL(KEY, 'back')}" draggable="false"><i class="om-hand">▼</i>`;
-        b.onmouseenter = () => this.hoverTarget(id);
-        b.onclick = () => this.drawCard(id);
+        b.onpointerenter = (e) => { if (e.pointerType === 'mouse') this.hoverTarget(id); }; // タップ時の疑似マウスイベントは無視
+        b.onpointerdown = (e) => { b._touch = e.pointerType !== 'mouse'; };
+        // タッチ：1回目のタップで手をかける（全員に見える）→ 同じカードをもう一度タップで引く
+        b.onclick = () => { if (b._touch && this._hover !== id) { this.hoverTarget(id); return; } this.drawCard(id); };
         this.tgEls.set(id, b);
       }
       b.classList.toggle('up', up.has(id));
@@ -115,6 +118,7 @@ class OldMaidView {
       prev = b;
     }
     for (const [id, b] of this.tgEls) if (!keep.has(id)) { b.remove(); this.tgEls.delete(id); }
+    fitRow(row, cards, 78, -6);
     this.renderAim(m);
   }
   aimCard(m) {
@@ -192,6 +196,7 @@ class OldMaidView {
       prev = b;
     }
     for (const [id, b] of this.myEls) if (!keep.has(id)) { b.remove(); this.myEls.delete(id); }
+    fitRow(box, order, 96, -4);
     this.renderTools(m);
     this.renderAim(m);
   }
@@ -205,7 +210,7 @@ class OldMaidView {
     this.el.tools.innerHTML = `<button class="btn om-shuf" id="omShuf">シャッフル</button>`
       + (sh ? `<button class="btn om-sbtn" id="omSbtn">SHUFFLE（匿名・1回だけ）</button>` : '')
       + (g ? `<button class="btn om-guess" id="omGuess">ジジを推理する${s.miss?.[me] ? '（次に外すと負け）' : ''}</button>` : '')
-      + `<div class="om-hint">ドラッグで並べ替え ／ クリックで少し上にずらす</div>`;
+      + `<div class="om-hint">ドラッグで並べ替え ／ クリック（タップ）で少し上にずらす</div>`;
     this.el.tools.querySelector('#omShuf').onclick = () => {
       const st = this.myState(this.lastM);
       const o = st.order.slice();
@@ -240,14 +245,15 @@ class OldMaidView {
       e.preventDefault();
       const st = { id: c.dataset.id, x0: e.clientX, moved: false, el: c };
       this._drag = st;
-      box.setPointerCapture(e.pointerId);
+      try { box.setPointerCapture(e.pointerId); } catch (_) { /* 無視 */ }
     });
     box.addEventListener('pointermove', (e) => {
       const st = this._drag; if (!st) return;
       const dx = e.clientX - st.x0;
       if (!st.moved && Math.abs(dx) > 8) { st.moved = true; this.dragging = true; st.el.classList.add('drag'); }
       if (!st.moved) return;
-      st.el.style.transform = `translateX(${dx}px)`;
+      const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--uiz')) || 1;
+      st.el.style.transform = `translateX(${dx / z}px)`;
       // 指の位置に応じて並び順を入れ替える
       const others = [...box.querySelectorAll('.om-card')].filter((x) => x !== st.el);
       let before = null;
@@ -256,7 +262,7 @@ class OldMaidView {
       if ((before ? before !== st.el.nextSibling : st.el !== box.lastElementChild)) {
         box.insertBefore(st.el, before);
         const r1 = st.el.getBoundingClientRect();
-        st.x0 += r1.left - r0.left; st.el.style.transform = `translateX(${e.clientX - st.x0}px)`;
+        st.x0 += r1.left - r0.left; st.el.style.transform = `translateX(${(e.clientX - st.x0) / z}px)`;
       }
     });
     const end = () => {
@@ -358,7 +364,7 @@ class OldMaidView {
           const mesh = sc.makeCard('__back', cardCanvas(KEY, 'back'), 0.14);
           sc.flyCard(mesh, g.from, sc.handWorldPos(g.to), 0, 520).then(() => sc.scene.remove(mesh));
         }
-        if (ev.gives.length) { sfx.deal(); this.ctx.popText('揃ったペアの片方を、1つ前の人へ渡す'); await sc.wait(900); }
+        if (ev.gives.length) { sfx.deal(); this.ctx.popText('揃ったペアの片方を、引く相手へ渡す'); await sc.wait(900); }
         for (const [u, n] of Object.entries(ev.left)) sc.setHandCount(u, n);
         return;
       }
