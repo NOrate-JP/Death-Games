@@ -685,3 +685,49 @@ button, .btn, select, .hand-card, .om-card, .om-back { touch-action: manipulatio
 .phone #room #btnStart { position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); z-index: 15; width: auto; padding: 12px 26px; box-shadow: 0 4px 18px rgba(0,0,0,.8), 0 0 0 2px #000; }
 .phone #room { padding-bottom: 70px; }
 .phone #room .panel { backdrop-filter: none; background: rgba(18, 10, 8, .9); } /* 固定ボタンが panel 基準にならないように */
+/* LIAR'S DICE：宣言の吹き出しが折り返さないように */
+.ld-callout .say { white-space: nowrap; }
+
+/* ---- SPRINT BRAIN：スマホではタッチする部分を大きく ---- */
+.phone .sb-body { overflow-y: auto; }
+.phone .sb-input { width: 100%; }
+.phone .sb-disp { font-size: 44px; }
+.phone .sb-key { height: 54px; font-size: 24px; border-width: 2px; }
+.phone .sb-key.ok { font-size: 20px; }
+.phone .sb-pad.digits { grid-template-columns: repeat(6, 70px); gap: 7px; }
+.phone .sb-pad { gap: 7px; }
+/* Lost Alphabet */
+.phone .sb-agrid { grid-template-columns: repeat(5, 74px); gap: 8px; }
+.phone .sb-agrid span { height: 64px; font-size: 42px; }
+.phone .sb-alpha .sb-key { height: 54px; font-size: 24px; }
+.phone:not(.portrait) .sb-alpha .sb-pad.letters { grid-template-columns: repeat(13, 54px); }
+.phone:not(.portrait) .sb-agrid span { height: 52px; }
+.phone.portrait .sb-alpha .sb-pad.letters { grid-template-columns: repeat(7, minmax(0, 1fr)); width: 100%; max-width: 560px; }
+.phone.portrait .sb-alpha .sb-key { height: 62px; font-size: 28px; }
+/* Count Cube の数字キー */
+.phone .sb-cube .sb-pad.digits { grid-template-columns: repeat(12, 56px); }
+.phone .sb-cube .sb-key { height: 54px; }
+.phone.portrait .sb-cube .sb-pad.digits { grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; max-width: 520px; }
+.phone.portrait .sb-cube .sb-key { height: 62px; }
+/* Touch Number */
+.phone .sb-tgrid { grid-template-columns: repeat(4, 150px); grid-template-rows: repeat(3, 108px); gap: 12px; }
+.phone.portrait .sb-tgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, 120px); width: 100%; max-width: 560px; }
+.phone .sb-tbtn { font-size: 48px; border-width: 3px; }
+.phone .sb-tprog { font-size: 22px; }
+/* Quick Math */
+.phone .sb-mop { width: 92px; height: 76px; font-size: 38px; }
+.phone .sb-mtool { padding: 12px 22px; font-size: 18px; }
+.phone .sb-mcard { min-width: 104px; height: 136px; }
+/* 横持ちスマホ：高さが足りないので、問題と入力欄を左右に並べる */
+.phone:not(.portrait) .sb-w.sb-alpha, .phone:not(.portrait) .sb-w.sb-cube { flex-direction: row; justify-content: center; gap: 22px; }
+.phone:not(.portrait) .sb-alpha .sb-pad.letters { grid-template-columns: repeat(7, 54px); }
+.phone:not(.portrait) .sb-alpha .sb-key { height: 50px; }
+.phone:not(.portrait) .sb-agrid span { height: 50px; }
+.phone:not(.portrait) .sb-cube .sb-cubecv { width: 440px; }
+.phone:not(.portrait) .sb-cube .sb-pad.digits { grid-template-columns: repeat(4, 66px); }
+.phone:not(.portrait) .sb-cube .sb-key { height: 52px; }
+.phone:not(.portrait) .sb-disp { font-size: 36px; min-width: 260px; }
+.phone:not(.portrait) .sb-mcard { height: 112px; }
+.phone:not(.portrait) .sb-mcards { min-height: 120px; }
+.phone:not(.portrait) .sb-tgrid { grid-template-rows: repeat(3, 96px); }
+.phone .pop { white-space: normal; width: max-content; max-width: calc(92 * var(--vw)); text-align: center; }

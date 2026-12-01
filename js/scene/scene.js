@@ -781,7 +781,7 @@ export class TableScene {
       let x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
       // 画面外の席（縦持ちのスマホで左右の人など）も、名札だけは端に寄せて見せる
       const out = x < 0 || x > w;
-      if (this.narrow) { const mg = 44; x = Math.max(mg, Math.min(w - mg, x)); y = Math.max(70, Math.min(h * 0.6, y)); }
+      if (this.narrow) { const mg = 44; x = Math.max(mg, Math.min(w - mg, x)); y = Math.max(104, Math.min(h * 0.6, y)); }
       st.label.classList.toggle('edge', this.narrow && out);
       st.label.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%) scale(var(--lbz, 1))`;
     }

@@ -246,9 +246,22 @@ class LuckButtonView {
     const sc = this.ctx.scene;
     if (on === this.focused || sc.mode.kind !== 'seat' || sc.mode.uid !== this.ctx.me) return;
     this.focused = on;
+    const phone = document.documentElement.classList.contains('phone');
     if (on) {
       const p = this.device.position.clone(); p.y += 0.05;
-      sc.lookAtTemp(p.lerp(new THREE.Vector3(0, TABLE_Y, 0), 0.25), 600);
+      if (phone) {
+        // スマホでは装置が遠く小さいので、カメラごと装置に近づく
+        const dev = this.device.position.clone();
+        const from = sc.camPos.clone(), dir = from.clone().sub(dev).setY(0).normalize();
+        const near = sc.narrow ? 0.92 : 0.85;
+        const to = dev.clone().addScaledVector(dir, near).setY(TABLE_Y + (sc.narrow ? 0.85 : 0.7));
+        const l0 = sc.look.clone(), l1 = dev.clone().setY(TABLE_Y + 0.04);
+        sc.tween(650, (t) => { sc.camPos.lerpVectors(from, to, t); sc.look.lerpVectors(l0, l1, t); });
+      } else sc.lookAtTemp(p.lerp(new THREE.Vector3(0, TABLE_Y, 0), 0.25), 600);
+    } else if (phone) {
+      const { pos, look } = sc._viewTarget(sc.mode);
+      const p0 = sc.camPos.clone(), l0 = sc.look.clone();
+      sc.tween(650, (t) => { sc.camPos.lerpVectors(p0, pos, t); sc.look.lerpVectors(l0, look, t); });
     } else sc.resetLook(600);
   }
 
