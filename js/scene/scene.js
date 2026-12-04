@@ -557,6 +557,10 @@ export class TableScene {
       if (st) {
         const dir = st.pos.clone().setY(0).normalize();
         if (st.isMe) {
+          // closeUp：場のカードを見るゲーム（LAST CARDなど）はスマホでテーブルに寄る
+          const phone = document.documentElement.classList.contains('phone');
+          if (this.closeUp && phone && this.narrow) return { pos: dir.clone().multiplyScalar(SEAT_R - 0.05).setY(1.8), look: V(0, TABLE_Y, 0).addScaledVector(dir, 0.18) };
+          if (this.closeUp && phone) return { pos: dir.clone().multiplyScalar(SEAT_R - 0.3).setY(1.5), look: V(0, TABLE_Y + 0.02, 0).addScaledVector(dir, -0.1) };
           if (this.narrow) return { pos: dir.clone().multiplyScalar(SEAT_R + 0.75).setY(2.35), look: V(0, TABLE_Y - 0.05, 0).addScaledVector(dir, -0.05) };
           return { pos: dir.clone().multiplyScalar(SEAT_R + 0.05).setY(1.42), look: V(0, TABLE_Y + 0.22, 0).addScaledVector(dir, -0.55) };
         }

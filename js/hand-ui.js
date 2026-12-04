@@ -1,7 +1,7 @@
 // カードゲーム共通：扇形の手札＋マウスオーバー（スマホは1回目のタップ）で拡大＆効果テキスト
 // 使い方: makeHandCard({ img, label, tip }) でボタンを作り、box に並べたあと layoutFan(box) を呼ぶ
 
-export function makeHandCard({ img, label, tip, onPlay }) {
+export function makeHandCard({ img, label, tip, onPlay, direct }) {
   const b = document.createElement('button');
   b.className = 'hand-card';
   // マウス判定はボタン本体（動かない）。拡大するのは中身 .hc-in だけなので、ちらつかない
@@ -10,7 +10,7 @@ export function makeHandCard({ img, label, tip, onPlay }) {
   b.addEventListener('pointerdown', (e) => { b._touch = e.pointerType !== 'mouse'; });
   b.addEventListener('click', (e) => {
     // タッチ操作：1回目は拡大表示だけ、2回目で使用
-    if (b._touch && !b.classList.contains('peek')) {
+    if (b._touch && !b.classList.contains('peek') && !(direct && direct())) { // direct=true なら1タップで反応（複数選択など）
       e.preventDefault();
       document.querySelectorAll('.hand-card.peek').forEach((x) => x.classList.remove('peek'));
       b.classList.add('peek');

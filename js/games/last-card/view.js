@@ -23,28 +23,30 @@ class LastCardView {
     this.handLimit = 0;
     this.inputOn = false;
     this.lastM = null;
+    this.sel = [];
   }
 
   async init() {
     await preloadCards(KEY, CARD_DEFS);
     const sc = this.ctx.scene;
+    sc.closeUp = true; // スマホでは場のカードが見えるようテーブルに寄る
     sc.setBackCanvas(cardCanvas(KEY, 'back'));
     // 山札
-    const g = new THREE.Group(); g.position.set(-0.22, TABLE_Y, 0.02);
+    const g = new THREE.Group(); g.position.set(-0.3, TABLE_Y, 0.02);
     this.deckBody = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1, 0.3), new THREE.MeshLambertMaterial({ color: 0x3a1410, flatShading: true }));
     this.deckTop = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.3), new THREE.MeshLambertMaterial({ map: sc.texFor('__back', cardCanvas(KEY, 'back')) }));
     this.deckTop.rotation.x = -Math.PI / 2;
     g.add(this.deckBody, this.deckTop);
     sc.props.add(g); this.deckG = g;
     // 場札と色リング
-    this.pile = sc.makeCard(`${KEY}:back`, cardCanvas(KEY, 'back'), 0.22);
-    this.pile.rotation.set(-Math.PI / 2, 0, 0.08); this.pile.position.set(0.12, TABLE_Y + 0.006, 0.02); this.pile.visible = false;
+    this.pile = sc.makeCard(`${KEY}:back`, cardCanvas(KEY, 'back'), 0.3);
+    this.pile.rotation.set(-Math.PI / 2, 0, 0.08); this.pile.position.set(0.16, TABLE_Y + 0.006, 0.02); this.pile.visible = false;
     sc.scene.add(this.pile);
-    this.under = sc.makeCard(`${KEY}:back`, cardCanvas(KEY, 'back'), 0.22);
-    this.under.rotation.set(-Math.PI / 2, 0, -0.22); this.under.position.set(0.11, TABLE_Y + 0.003, 0.03); this.under.visible = false;
+    this.under = sc.makeCard(`${KEY}:back`, cardCanvas(KEY, 'back'), 0.3);
+    this.under.rotation.set(-Math.PI / 2, 0, -0.22); this.under.position.set(0.15, TABLE_Y + 0.003, 0.03); this.under.visible = false;
     sc.scene.add(this.under);
-    this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.018, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    this.ring.rotation.x = -Math.PI / 2; this.ring.position.set(0.12, TABLE_Y + 0.004, 0.02); this.ring.visible = false;
+    this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.02, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    this.ring.rotation.x = -Math.PI / 2; this.ring.position.set(0.16, TABLE_Y + 0.004, 0.02); this.ring.visible = false;
     sc.scene.add(this.ring);
     this.setDeck(30);
     this.buildHud();
@@ -126,6 +128,19 @@ class LastCardView {
   }
 
   // ---------- 手札 ----------
+  multi() { return (this.lastM?.opts?.multi ?? 'off') === 'two'; }
+
+  // 選択中のカードに追加できるか（まとめ出し用）
+  selectable(m, id) {
+    const s = m.sub;
+    if (s.drawn) return id === s.drawn && canPlayFirst(s, id);
+    if (!this.sel.length) return canPlayFirst(s, id);
+    if (this.sel.includes(id)) return true;
+    if (this.sel.length >= 2) return canPlayFirst(s, id);
+    const a = this.sel[0];
+    return (valueOf(a) === valueOf(id) && (validPlay(m, [a, id]) || validPlay(m, [id, a]))) || canPlayFirst(s, id);
+  }
+
   renderHand(m) {
     const me = this.ctx.me, s = m?.sub;
     const hand = me && s?.hands && m.alive[me] ? (s.hands[me] || []) : null;
@@ -133,6 +148,9 @@ class LastCardView {
     if (!hand) { box.style.display = 'none'; return; }
     box.style.display = '';
     const myAct = this.inputOn && m.phase === 'round' && s.turn?.uid === me;
+    if (!myAct) this.sel = [];
+    this.sel = this.sel.filter((id) => hand.includes(id));
+    box.classList.toggle('lc-myturn', !!myAct); // 自分の番は出せないカードを暗くする
     const shown = hand.slice(0, this.handLimit).sort((a, b) => sortKey(a) - sortKey(b));
     const keep = new Set(); let prev = null;
     for (const id of shown) {
@@ -140,13 +158,14 @@ class LastCardView {
       let b = this.handEls.get(id);
       if (!b) {
         const d = CARD_DEFS[img(id)];
-        b = makeHandCard({ img: cardURL(KEY, img(id)), label: d.label, tip: `【${cardName(id)}】${d.desc || ''}`, onPlay: (x) => this.onCard(x) });
+        b = makeHandCard({ img: cardURL(KEY, img(id)), label: d.label, tip: `【${cardName(id)}】${d.desc || ''}`, onPlay: (x) => this.onCard(x), direct: () => this.multi() && this.inputOn });
         b.classList.add('new'); setTimeout(() => b.classList.remove('new'), 300);
         this.handEls.set(id, b);
       }
       b.dataset.id = id;
-      const ok = myAct && (s.drawn ? id === s.drawn : canPlayFirst(s, id));
+      const ok = myAct && this.selectable(m, id);
       b.classList.toggle('playable', ok); b.classList.toggle('locked', !ok);
+      b.classList.toggle('lc-sel', this.sel.includes(id));
       b.classList.toggle('lc-drawn', s.drawn === id);
       const want = prev ? prev.nextSibling : box.firstChild;
       if (want !== b) box.insertBefore(b, want);
@@ -159,34 +178,34 @@ class LastCardView {
   async onCard(btn) {
     const m = this.lastM, me = this.ctx.me, s = m?.sub;
     if (!this.inputOn || !s?.turn || s.turn.uid !== me) return;
-    const id = btn.dataset.id, h = s.hands[me];
-    if (s.drawn ? id !== s.drawn : !canPlayFirst(s, id)) return;
-    let cards = [id];
-    // まとめ出し
-    if (!s.drawn && (m.opts?.multi ?? 'off') === 'two') {
-      const mates = h.filter((x) => x !== id && valueOf(x) === valueOf(id));
-      const opts = [{ value: 'one', label: `${cardName(id)} を1枚だけ出す` }];
-      const seen = new Set();
-      for (const x of mates) {
-        const k = img(x); if (seen.has(k)) continue; seen.add(k);
-        if (validPlay(m, [id, x])) opts.push({ value: 'a' + x, label: `2枚まとめて出す（上：${cardName(x)}）` });
-        if (img(x) !== img(id) && validPlay(m, [x, id])) opts.push({ value: 'b' + x, label: `2枚まとめて出す（上：${cardName(id)}）` });
-      }
-      if (opts.length > 1) {
-        const c = await this.ctx.choose(`${cardName(id)} — 何枚出す？`, opts);
-        if (!c) return;
-        if (c[0] === 'a') cards = [id, c.slice(1)];
-        else if (c[0] === 'b') cards = [c.slice(1), id];
-      }
+    const id = btn.dataset.id;
+    if (!this.selectable(m, id)) return;
+    if (this.multi() && !s.drawn) {
+      // まとめ出し：タップで選択 → 「出す」ボタン
+      const i = this.sel.indexOf(id);
+      if (i >= 0) this.sel.splice(i, 1);
+      else if (this.sel.length === 1 && valueOf(this.sel[0]) === valueOf(id) && (validPlay(m, [this.sel[0], id]) || validPlay(m, [id, this.sel[0]]))) this.sel.push(id);
+      else this.sel = [id];
+      sfx.click?.();
+      this.renderHand(m); this.renderAct(m);
+      return;
     }
+    return this.playCards([id]);
+  }
+
+  async playCards(cards) {
+    const m = this.lastM;
+    if (!this.inputOn) return;
+    // 並び順：最後に選んだカードが一番上。出せない順なら入れ替える
+    if (cards.length === 2 && !validPlay(m, cards)) cards = [cards[1], cards[0]];
+    if (!validPlay(m, cards) && !(m.sub.drawn && cards[0] === m.sub.drawn)) return;
     let color = null;
     if (isWild(cards[cards.length - 1])) {
       color = await this.ctx.choose('色を指定', COLORS.map((c) => ({ value: c, label: `${COLOR_NAME[c]}` })));
       if (!color) return;
     }
     if (!this.inputOn) return;
-    // 残り1枚になるのに宣言していない → そのまま出す（ペナルティはルール側）
-    this.inputOn = false;
+    this.inputOn = false; this.sel = [];
     for (const c of cards) { const el = this.handEls.get(c); if (el) { this.handEls.delete(c); el.classList.add('leaving'); setTimeout(() => el.remove(), 320); } }
     this.renderAct(m);
     this.ctx.send({ type: 'play', cards, color });
@@ -197,14 +216,20 @@ class LastCardView {
     const myAct = this.inputOn && m?.phase === 'round' && s?.turn?.uid === me;
     if (!myAct) { box.innerHTML = ''; return; }
     if (s.drawn) {
-      box.innerHTML = `<div class="lc-drawn-box"><img src="${cardURL(KEY, img(s.drawn))}"><div>引いたカードは出せます</div>
-        <button class="btn" id="lcPlayDrawn">出す</button><button class="btn" id="lcKeep">手札に残してターン終了</button></div>`;
-      box.querySelector('#lcPlayDrawn').onclick = () => { const el = this.handEls.get(s.drawn); if (el) this.onCard(el); };
-      box.querySelector('#lcKeep').onclick = () => { if (!this.inputOn) return; this.inputOn = false; box.innerHTML = ''; this.ctx.send({ type: 'keep' }); };
+      const can = canPlayFirst(s, s.drawn);
+      box.innerHTML = `<div class="lc-drawn-box"><img src="${cardURL(KEY, img(s.drawn))}"><div>引いたカード${can ? '（出せます）' : ''}</div>
+        ${can ? '<button class="btn" id="lcPlayDrawn">出す</button>' : ''}<button class="btn" id="lcKeep">パス（ターン終了）</button></div>`;
+      const pb = box.querySelector('#lcPlayDrawn');
+      if (pb) pb.onclick = () => this.playCards([s.drawn]);
+      box.querySelector('#lcKeep').onclick = () => { if (!this.inputOn) return; this.inputOn = false; box.innerHTML = ''; this.renderHand(m); this.ctx.send({ type: 'keep' }); };
       return;
     }
-    box.innerHTML = `<button class="btn rd-draw" id="lcDraw">${s.pend ? `+${s.pend}枚 引いてターン終了` : '1枚引く'}</button>`;
-    box.querySelector('#lcDraw').onclick = () => { if (!this.inputOn) return; this.inputOn = false; box.innerHTML = ''; this.renderHand(m); this.ctx.send({ type: 'draw' }); };
+    const sel = this.sel;
+    const playBtn = this.multi() ? `<button class="btn lc-play" id="lcPlay" ${sel.length ? '' : 'disabled'}>${sel.length ? `出す（${sel.length}枚）` : 'カードを選んで出す'}</button>` : '';
+    box.innerHTML = `${playBtn}<button class="btn rd-draw" id="lcDraw">${s.pend ? `+${s.pend}枚 引いてターン終了` : '1枚引く'}</button>`;
+    const pb = box.querySelector('#lcPlay');
+    if (pb) pb.onclick = () => { if (this.sel.length) this.playCards(this.sel.slice()); };
+    box.querySelector('#lcDraw').onclick = () => { if (!this.inputOn) return; this.inputOn = false; this.sel = []; box.innerHTML = ''; this.renderHand(m); this.ctx.send({ type: 'draw' }); };
   }
 
   // ---------- 同期 ----------
@@ -245,7 +270,7 @@ class LastCardView {
         const pos = this.pile.position.clone().add(new THREE.Vector3(0, 0.01, 0));
         for (let i = 0; i < ev.cards.length; i++) {
           const id = ev.cards[i];
-          const mesh = sc.makeCard(`${KEY}:${img(id)}`, cardCanvas(KEY, img(id)), 0.22);
+          const mesh = sc.makeCard(`${KEY}:${img(id)}`, cardCanvas(KEY, img(id)), 0.3);
           sfx.card();
           await sc.flyCard(mesh, ev.uid, pos, 0.08, 380); sc.scene.remove(mesh);
           const upto = m.sub?.discard ? m.sub.discard.slice(0, m.sub.discard.lastIndexOf(id) + 1) : [id];
@@ -271,7 +296,8 @@ class LastCardView {
         if (ev.uid === me) this.renderHand({ ...m });
         return;
       }
-      case 'lc_drawn': if (ev.uid === me) this.ctx.popText('引いたカードは出せる！', 'g'); return;
+      case 'lc_drawn': return;
+      case 'lc_pass': if (ev.uid !== me) this.ctx.popText(`${name(ev.uid)} はパス`); await sc.wait(300); return;
       case 'lc_burst': this.ctx.alarmNow(); await this.ctx.reveal({ img: cardURL(KEY, 'back'), text: `${name(ev.uid)} の手札が ${ev.n}枚 — バースト！`, ms: 1600, forced: true }); return;
       case 'lc_out': sfx.special(); await this.ctx.banner(`${name(ev.uid)} 勝ち抜け`, `${ev.rank}抜け`, 1400); return;
       case 'lc_end': this.ctx.popText(`${name(ev.uid)} の手札が残った…`, 'r'); await sc.wait(600); return;
@@ -281,6 +307,7 @@ class LastCardView {
   dispose() {
     clearInterval(this._spin);
     const sc = this.ctx.scene;
+    sc.closeUp = false;
     sc.scene.remove(this.pile); sc.scene.remove(this.under); sc.scene.remove(this.ring);
     this.ctx.hud.innerHTML = '';
     this.handEls.clear();

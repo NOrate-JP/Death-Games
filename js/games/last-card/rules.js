@@ -47,7 +47,7 @@ export const meta = {
     <p>赤・青・緑の3色、各色 1〜6・SKIP・REVERSE・DRAW 2 が2枚ずつ、WILD 2枚、WILD DRAW 4 2枚（計58枚）のミニマムなUNO風ゲーム。</p>
     <ul>
       <li>場のカードと<b>同じ色</b>か<b>同じ数字・記号</b>、またはWILDを1ターンに1枚出す</li>
-      <li>出さない（出せない）ときは1枚引く。<b>引いたそのカードだけ</b>は、出せるならすぐ出してもよい</li>
+      <li>出さない（出せない）ときは1枚引く。<b>引いたそのカードだけ</b>は、出せるならすぐ出してもよい。出さないときは「パス」でターン終了</li>
       <li>手札が無くなったら勝ち抜け。<b>最後までカードが残った人が敗者</b></li>
       <li>SKIP：次の人を飛ばす ／ REVERSE：順番を逆に（2人の時はSKIPと同じ） ／ DRAW 2：次の人に2枚</li>
       <li>WILD：色を指定 ／ WILD DRAW 4：色を指定し、次の人に4枚</li>
@@ -222,11 +222,13 @@ export function applyAction(m, uid, a) {
     s.declared[uid] = false;
     pushEvent(m, { t: 'lc_draw', uid, n: got.length, left: h.length, reason: 'normal', deck: s.deck.length });
     if (burst(m, uid)) return;
-    if (got.length && canPlayFirst(s, got[0])) { s.drawn = got[0]; pushEvent(m, { t: 'lc_drawn', uid }); return; }
+    // 引いたカードが出せても出せなくても、必ず「出す／パス」を本人に選ばせる（すぐ次へ進むと出せないことがバレるため）
+    if (got.length) { s.drawn = got[0]; pushEvent(m, { t: 'lc_drawn', uid }); return; }
     return beginTurn(m, stepFrom(m, uid, 1));
   }
   if (a.type === 'keep') {
     if (!s.drawn) throw new Error('nothing drawn');
+    pushEvent(m, { t: 'lc_pass', uid });
     return beginTurn(m, stepFrom(m, uid, 1));
   }
   throw new Error('bad action');
@@ -256,7 +258,7 @@ export function cpuAction(m, uid) {
   const willLeave = (n) => h.length - n;
   const declare = (n) => willLeave(n) === 1 && Math.random() < 0.88; // たまに言い忘れる
   if (s.drawn) {
-    if (Math.random() < 0.85) {
+    if (canPlayFirst(s, s.drawn) && Math.random() < 0.85) {
       return { type: 'play', cards: [s.drawn], color: favColor(), declare: declare(1) };
     }
     return { type: 'keep' };
@@ -278,6 +280,7 @@ export function describeEvent(ev, name) {
   switch (ev.t) {
     case 'lc_setup': return `手札 ${ev.hand}枚 ／ 最初の場札：${cardName(ev.first)} ／ スタート: ${name(ev.start)}`;
     case 'lc_play': return `${name(ev.uid)} ▶ ${ev.cards.map(cardName).join('＋')}${isWild(ev.cards[ev.cards.length - 1]) ? `（${COLOR_NAME[ev.color]}を指定）` : ''}`;
+    case 'lc_pass': return `${name(ev.uid)} はパス`;
     case 'lc_last': return `${name(ev.uid)}「LAST CARD!」`;
     case 'lc_draw': return ev.reason === 'forgot' ? `${name(ev.uid)} は宣言忘れで ${ev.n}枚ドロー` : ev.reason === 'symbol' ? `${name(ev.uid)} は記号で上がれず ${ev.n}枚ドロー` : `${name(ev.uid)} が ${ev.n}枚ドロー`;
     case 'lc_burst': return `${name(ev.uid)} バースト！（${ev.n}枚）`;

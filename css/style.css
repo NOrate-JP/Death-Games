@@ -731,3 +731,10 @@ button, .btn, select, .hand-card, .om-card, .om-back { touch-action: manipulatio
 .phone:not(.portrait) .sb-mcards { min-height: 120px; }
 .phone:not(.portrait) .sb-tgrid { grid-template-rows: repeat(3, 96px); }
 .phone .pop { white-space: normal; width: max-content; max-width: calc(92 * var(--vw)); text-align: center; }
+/* LAST CARD：自分の番は出せないカードを暗く／まとめ出しの選択中カード */
+.hand-fan.lc-myturn .hand-card.locked .hc-in, .hand-fan.lc-myturn:hover .hand-card.locked .hc-in { filter: brightness(.38) saturate(.5); }
+.hand-card.lc-sel .hc-in { transform: translateY(-34px) scale(1.06) !important; }
+.hand-card.lc-sel .hc-in img { box-shadow: 0 0 0 4px #ffd060, 0 0 18px rgba(255,208,96,.8); }
+.lc-play { background: #1f6a34; border-color: #8dffa8; color: #fff; margin-right: 8px; }
+.lc-play:disabled { opacity: .45; }
+.lc-act { display: flex; align-items: center; }
