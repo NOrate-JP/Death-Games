@@ -284,8 +284,9 @@ input { background: #120a08; border: 2px solid var(--line); color: var(--text); 
 
 /* ===== SPRINT BRAIN（ブラウン管） ===== */
 .sb-crt { position: absolute; inset: 0; display: none; place-items: center; pointer-events: none; z-index: 5; }
-.sb-crt.on { display: grid; animation: crtOn .35s ease-out; }
-@keyframes crtOn { 0% { transform: scaleY(.02) scaleX(.6); filter: brightness(3); } 60% { transform: scaleY(1.02); } 100% { transform: none; filter: none; } }
+/* 電源ON：filter は重いので transform と opacity だけで表現 */
+.sb-crt.on { display: grid; animation: crtOn .35s ease-out; will-change: transform, opacity; }
+@keyframes crtOn { 0% { transform: scaleY(.02) scaleX(.6); opacity: .4; } 60% { transform: scaleY(1.02); opacity: 1; } 100% { transform: none; } }
 .sb-crt.watch .sb-screen { transform: scale(.82); opacity: .92; }
 .sb-crt.watch .sb-input, .sb-crt.watch .sb-mops, .sb-crt.watch .sb-mtools { pointer-events: none; }
 .sb-screen { pointer-events: auto; position: relative; width: min(1040px, 94vw); height: min(660px, 84vh); border-radius: 34px; overflow: hidden;

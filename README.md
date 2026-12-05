@@ -25,7 +25,7 @@ INDIAN SUM は `assets/cards/indian-sum/` に n0〜n5 / n10 / n15 / n20 / nm5 / 
 
 OLD MAID は `assets/cards/old-maid/` に A / 2〜10 / J / Q / K / joker / back（.png）。
 
-LAST CARD は `assets/cards/last-card/` に r0〜r9 / rskip / rrev / rd2（青は b〜、緑は g〜、黄は y〜）/ wild / wd4 / back（.png）。
+LAST CARD は `assets/cards/last-card/` に r0〜r9 / rskip / rrev / rd2（青は b〜、緑は g〜、黄は y〜）/ wild・wd4（3色デッキ用）/ wild_4c・wd4_4c（4色デッキ用）/ back（.png）。
 
 RUSSIAN DECK は `assets/cards/russian-deck/` に dead / odead / revive / attack / sniper / give / cancel / shuffle / skip / reverse / bottom / search / change / ma〜me / mx / back（.png）。
 

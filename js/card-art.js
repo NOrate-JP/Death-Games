@@ -60,7 +60,10 @@ function drawFallback(id, def) {
   g.fillStyle = def.bg || (sp ? '#cbb994' : '#ddd2b6'); g.fillRect(0, 0, CARD_W, CARD_H);
   if (def.bg) { // 色付きカード：中央に斜めの楕円
     g.save(); g.translate(CARD_W / 2, CARD_H / 2); g.rotate(-0.5);
-    g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.ellipse(0, 0, 78, 128, 0, 0, 7); g.fill();
+    if (def.quad) { // WILD：楕円を色で塗り分ける（3色なら3分割、4色なら4分割）
+      const n = def.quad.length;
+      def.quad.forEach((col, i) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, 0); g.ellipse(0, 0, 78, 128, 0, (i / n) * Math.PI * 2, ((i + 1) / n) * Math.PI * 2); g.closePath(); g.fill(); });
+    } else { g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.ellipse(0, 0, 78, 128, 0, 0, 7); g.fill(); }
     g.restore();
   }
   // しみ

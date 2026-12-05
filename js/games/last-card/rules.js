@@ -21,8 +21,12 @@ export const CARD_DEFS = {};
 const CORNER = { skip: 'SK', rev: 'RV', d2: '+2' };
 const DESC = { skip: '次の人を飛ばす', rev: '順番を逆にする', d2: '次の人に2枚引かせる' };
 for (const c of ALL_COLORS) for (const v of VALUES) CARD_DEFS[c + v] = { label: VLABEL[v] || v, corner: CORNER[v] || v, color: c, value: v, bg: COLOR_HEX[c], ink: COLOR_INK[c], type: /\d/.test(v) ? 'num' : 'sp', desc: DESC[v] || '' };
-CARD_DEFS.wild = { label: 'WILD', corner: 'W', value: 'wild', bg: '#1c1816', ink: '#fff', type: 'sp', desc: '好きな色を指定する' };
-CARD_DEFS.wd4 = { label: 'WILD DRAW 4', corner: '+4', value: 'wd4', bg: '#0e0b0a', ink: '#ffd060', type: 'sp', desc: '色を指定し、次の人に4枚引かせる' };
+// WILD系は3色用（wild / wd4）と4色用（wild_4c / wd4_4c）で画像を分ける
+const C3 = COLORS.map((c) => COLOR_HEX[c]), C4 = ALL_COLORS.map((c) => COLOR_HEX[c]);
+CARD_DEFS.wild = { label: 'WILD', corner: 'W', value: 'wild', bg: '#1c1816', ink: '#fff', type: 'sp', desc: '好きな色を指定する', quad: C3 };
+CARD_DEFS.wd4 = { label: 'WILD DRAW 4', corner: '+4', value: 'wd4', bg: '#0e0b0a', ink: '#ffd060', type: 'sp', desc: '色を指定し、次の人に4枚引かせる', quad: C3 };
+CARD_DEFS.wild_4c = { ...CARD_DEFS.wild, quad: C4 };
+CARD_DEFS.wd4_4c = { ...CARD_DEFS.wd4, quad: C4 };
 
 export const img = (id) => id.split('.')[0];
 export const colorOf = (id) => CARD_DEFS[img(id)].color || null;
@@ -34,7 +38,7 @@ export const cardName = (id) => (isWild(id) ? vlabel(valueOf(id)) : `${COLOR_NAM
 export const meta = {
   id: 'last-card',
   name: 'LAST CARD',
-  subtitle: '最後までカードが残った者が撃たれる',
+  subtitle: '手札を出し切り、逃げきれ。',
   minPlayers: 2,
   maxPlayers: 6,
   options: [
@@ -130,7 +134,8 @@ export function startRound(m) {
     for (let k = 1; k <= n; k++) deck.push(`${c}${v}.${k}`);
   }
   const wn = cols.length === 4 ? 4 : 2;
-  for (const w of ['wild', 'wd4']) for (let k = 1; k <= wn; k++) deck.push(`${w}.${k}`);
+  const wilds = cols.length === 4 ? ['wild_4c', 'wd4_4c'] : ['wild', 'wd4'];
+  for (const w of wilds) for (let k = 1; k <= wn; k++) deck.push(`${w}.${k}`);
   shuffle(deck);
   const hands = {};
   for (const u of al) hands[u] = [];

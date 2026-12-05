@@ -52,27 +52,46 @@ class SprintBrainView {
   }
 
   // ---------- 3D：ブラウン管モニター ----------
+  // モニターの形状・素材は全台で共有（軽量化）
+  monitorParts() {
+    if (this._parts) return this._parts;
+    this._parts = {
+      plastic: new THREE.MeshLambertMaterial({ color: 0xb8ae98, flatShading: true }),
+      dark: new THREE.MeshLambertMaterial({ color: 0x2a2824, flatShading: true }),
+      body: new THREE.BoxGeometry(0.44, 0.36, 0.26),
+      back: new THREE.CylinderGeometry(0.11, 0.17, 0.18, 4, 1),
+      stand: new THREE.BoxGeometry(0.26, 0.04, 0.22),
+      bezel: new THREE.BoxGeometry(0.38, 0.29, 0.01),
+      screen: new THREE.PlaneGeometry(0.34, 0.255),
+      sign: new THREE.PlaneGeometry(0.3, 0.12),
+      signBack: new THREE.BoxGeometry(0.32, 0.14, 0.02),
+      glow: new THREE.PlaneGeometry(0.62, 0.5),
+    };
+    return this._parts;
+  }
   ensureMonitor(uid, drop = false) {
     if (this.monitors.has(uid)) return this.monitors.get(uid);
     const sc = this.ctx.scene;
+    const P = this.monitorParts();
     const g = new THREE.Group();
     g.position.copy(sc.seatPoint(uid, 0, TABLE_Y, 0.74));
     g.rotation.y = sc.seatYaw(uid);
-    const plastic = new THREE.MeshLambertMaterial({ color: 0xb8ae98, flatShading: true });
-    const dark = new THREE.MeshLambertMaterial({ color: 0x2a2824, flatShading: true });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.36, 0.26), plastic); body.position.set(0, 0.22, -0.05); body.castShadow = true; g.add(body);
-    const back = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.17, 0.18, 4, 1), plastic); back.rotation.x = -Math.PI / 2; back.rotation.y = Math.PI / 4; back.position.set(0, 0.22, 0.16); g.add(back);
-    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.22), dark); stand.position.set(0, 0.02, 0); g.add(stand);
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.29, 0.01), dark); bezel.position.set(0, 0.23, -0.181); g.add(bezel);
+    const plastic = P.plastic, dark = P.dark;
+    const body = new THREE.Mesh(P.body, plastic); body.position.set(0, 0.22, -0.05); g.add(body);
+    const back = new THREE.Mesh(P.back, plastic); back.rotation.x = -Math.PI / 2; back.rotation.y = Math.PI / 4; back.position.set(0, 0.22, 0.16); g.add(back);
+    const stand = new THREE.Mesh(P.stand, dark); stand.position.set(0, 0.02, 0); g.add(stand);
+    const bezel = new THREE.Mesh(P.bezel, dark); bezel.position.set(0, 0.23, -0.181); g.add(bezel);
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 192;
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.255), new THREE.MeshBasicMaterial({ map: tex }));
+    const screen = new THREE.Mesh(P.screen, new THREE.MeshBasicMaterial({ map: tex }));
     screen.position.set(0, 0.23, -0.187); screen.rotation.y = Math.PI; g.add(screen);
     // 背面のステータス表示（他の人から見える）
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.12), new THREE.MeshBasicMaterial({ map: tex }));
+    const sign = new THREE.Mesh(P.sign, screen.material);
     sign.position.set(0, 0.44, 0.02); g.add(sign);
-    const signBack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.02), dark); signBack.position.set(0, 0.44, 0.005); g.add(signBack);
-    const glow = new THREE.PointLight(0xffffff, 0.5, 0.9, 2); glow.position.set(0, 0.23, -0.35); g.add(glow);
+    const signBack = new THREE.Mesh(P.signBack, dark); signBack.position.set(0, 0.44, 0.005); g.add(signBack);
+    // 画面の光：ライトを足すと全シェーダーの再コンパイルが走って重いので、加算合成の板で代用
+    const glow = new THREE.Mesh(P.glow, new THREE.MeshBasicMaterial({ color: 0xc0d0ff, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }));
+    glow.position.set(0, 0.23, -0.195); glow.rotation.y = Math.PI; g.add(glow);
     sc.scene.add(g);
     if (drop) {
       // 上から降りてきてテーブルに設置される
@@ -99,8 +118,8 @@ class SprintBrainView {
     g.fillStyle = st.fg; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = 'bold 44px "Courier New", monospace'; g.fillText(st.text, 128, 96);
     mon.tex.needsUpdate = true;
-    mon.glow.color.set(status === 'escape' ? 0x40ff70 : status === 'miss' ? 0xff3020 : 0xc0d0ff);
-    mon.glow.intensity = status === 'off' ? 0 : 0.6;
+    mon.glow.material.color.set(status === 'escape' ? 0x40ff70 : status === 'miss' ? 0xff3020 : 0xc0d0ff);
+    mon.glow.visible = status !== 'off';
   }
   screenView(uid) {
     const sc = this.ctx.scene;

@@ -21,7 +21,7 @@ export const CARD_DEFS = {
 export const meta = {
   id: 'luck-button',
   name: 'LUCK BUTTON',
-  subtitle: '12個のボタン、どれかが死への入口',
+  subtitle: 'OUTのボタンを回避せよ。',
   minPlayers: 2,
   maxPlayers: 6,
   options: [

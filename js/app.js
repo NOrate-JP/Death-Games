@@ -280,7 +280,7 @@ const App = {
     // cardsMode: 'weight'（出現率・既定10）/ 'count'（山札の枚数・既定はカードごと）
     const countMode = rules.meta.cardsMode === 'count';
     const field = countMode ? 'counts' : 'weights';
-    const w = (c) => (go[field]?.[c.id] ?? (countMode ? c.count : 10));
+    const w = (c) => (go[field]?.[c.id] ?? (countMode ? c.count : (c.weight ?? 10)));
     const sum = cards.reduce((a, c) => a + Math.max(0, w(c)), 0) || 1;
     const open = box.querySelector('details')?.open;
     box.innerHTML = `<details ${open ? 'open' : ''}><summary>高度な設定：${countMode ? 'カードの枚数' : 'カードの出現率'}</summary>
@@ -288,7 +288,7 @@ const App = {
         <input type="number" min="0" max="${countMode ? 30 : 99}" value="${w(c)}" data-w="${c.id}" ${host ? '' : 'disabled'}>
         <span class="w-p">${countMode ? '枚' : (Math.max(0, w(c)) / sum * 100).toFixed(1) + '%'}</span></label>`).join('')}</div>
       ${countMode ? `<div class="w-sum">合計 ${sum}枚${rules.meta.cardsNote ? `　<small>${esc(rules.meta.cardsNote)}</small>` : ''}</div>` : ''}
-      ${host ? `<button class="btn ghost sm" id="wReset">デフォルトに戻す${countMode ? '' : '（全部10）'}</button>` : ''}</details>`;
+      ${host ? `<button class="btn ghost sm" id="wReset">デフォルトに戻す</button>` : ''}</details>`;
     box.querySelectorAll('input[data-w]').forEach((inp) => (inp.onchange = () => {
       const v = Math.max(0, Math.min(+inp.max, Math.round(+inp.value || 0)));
       this.room.updateSettings({ [`gameOpts/${gameId}/${field}/${inp.dataset.w}`]: v });

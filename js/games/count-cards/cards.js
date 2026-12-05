@@ -26,7 +26,8 @@ export const CARD_DEFS = {
 
 // 出現しやすさ（山札は無限・重み付きランダム）
 // （ロビーの「高度な設定」で変更可能。値 ÷ 合計 が出現確率）
-export const DEFAULT_WEIGHTS = Object.fromEntries(Object.keys(CARD_DEFS).map((k) => [k, 10]));
+// 既定の出現率は10。「=0」は強すぎるので半分の5
+export const DEFAULT_WEIGHTS = Object.fromEntries(Object.keys(CARD_DEFS).map((k) => [k, k === 'eq0' ? 5 : 10]));
 
 // 手札の表示順
 export const CARD_ORDER = ['nm5', 'nm1', 'n0', 'n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8', 'n9',

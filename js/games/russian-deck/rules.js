@@ -38,7 +38,7 @@ const DECK_CARDS = Object.entries(CARD_DEFS).filter(([, d]) => d.count).map(([id
 export const meta = {
   id: 'russian-deck',
   name: 'RUSSIAN DECK',
-  subtitle: 'ドクロを引いたら、おしまい',
+  subtitle: '死のカードを回避せよ。',
   minPlayers: 2,
   maxPlayers: 6,
   options: [

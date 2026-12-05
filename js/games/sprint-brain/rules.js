@@ -17,7 +17,7 @@ export const QTYPES = {
 export const meta = {
   id: 'sprint-brain',
   name: 'SPRINT BRAIN',
-  subtitle: '脳トレ早解き。最後の1人が撃たれる',
+  subtitle: '出題される問題に最速で答えよ。',
   minPlayers: 2,
   maxPlayers: 6,
   options: [

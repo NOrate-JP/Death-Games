@@ -12,7 +12,7 @@ export const rankOf = (id) => id.split('.')[0];
 export const meta = {
   id: 'old-maid',
   name: 'OLD MAID',
-  subtitle: '最後までカードを持っていた者が撃たれる',
+  subtitle: '他人にババを引かせろ。',
   minPlayers: 2,
   maxPlayers: 6,
   options: [

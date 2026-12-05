@@ -8,7 +8,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 export const meta = {
   id: 'liar-dice',
   name: "LIAR'S DICE",
-  subtitle: 'カップの中の嘘を見抜け',
+  subtitle: '他者の出目を見破り、騙せ。',
   minPlayers: 2,
   maxPlayers: 6,
   options: [

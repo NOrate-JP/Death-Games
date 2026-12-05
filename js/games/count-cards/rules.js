@@ -17,7 +17,7 @@ function drawCard(weights) {
 export const meta = {
   id: 'count-cards',
   name: 'COUNT CARDS',
-  subtitle: '目標値を超えた者が撃たれる',
+  subtitle: 'カードで数値を操作し、陥れろ。',
   minPlayers: 2,
   maxPlayers: 6,
   options: [
@@ -27,7 +27,7 @@ export const meta = {
     { key: 'targetMin', label: '目標値の最小', type: 'number', min: 5, max: 99, default: 15 },
     { key: 'targetMax', label: '目標値の最大', type: 'number', min: 5, max: 99, default: 30 },
   ],
-  cards: Object.entries(CARD_DEFS).map(([id, d]) => ({ id, label: d.label })),
+  cards: Object.entries(CARD_DEFS).map(([id, d]) => ({ id, label: d.label, weight: DEFAULT_WEIGHTS[id] })),
   rulesHtml: `
     <p>ラウンド開始時に<b>目標値</b>（設定範囲からランダム）が決まり、各自に手札が配られます。
     ランダムに選ばれたスタートプレイヤーから順に、手札を<b>必ず1枚</b>出します。</p>

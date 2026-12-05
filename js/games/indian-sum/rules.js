@@ -36,7 +36,7 @@ export const useShared = (m) => aliveList(m).length === 2 && !!m.opts?.shared;
 export const meta = {
   id: 'indian-sum',
   name: 'INDIAN SUM',
-  subtitle: '自分の数字だけが見えない',
+  subtitle: '己の持つカードを見抜き、操れ。',
   minPlayers: 2,
   maxPlayers: 6,
   options: [
