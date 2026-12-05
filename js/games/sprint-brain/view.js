@@ -505,46 +505,46 @@ const WIDGETS = {
     // 数字カード（正方形）を描く
     const card = (x, y, s, v, opt = {}) => {
       g.save(); g.translate(x, y); if (opt.rot) g.rotate(opt.rot); g.scale(opt.sx ?? 1, 1);
-      g.fillStyle = opt.back ? '#1d3528' : (opt.mark ? '#a02020' : '#efe6c8');
+      g.fillStyle = opt.back ? '#1d3528' : '#efe6c8';
       g.strokeStyle = opt.back ? '#3c6a50' : '#1a1206'; g.lineWidth = 3;
       g.fillRect(-s / 2, -s / 2, s, s); g.strokeRect(-s / 2, -s / 2, s, s);
       if (opt.back) { g.strokeStyle = '#2a4a38'; g.beginPath(); g.moveTo(-s / 2, -s / 2); g.lineTo(s / 2, s / 2); g.moveTo(s / 2, -s / 2); g.lineTo(-s / 2, s / 2); g.stroke(); }
       else {
-        g.fillStyle = opt.mark ? '#ffe9a0' : '#1a1206';
-        g.font = `bold ${Math.round(s * (opt.mark ? 0.6 : 0.72))}px "Courier New", monospace`;
+        g.fillStyle = '#1a1206';
+        g.font = `bold ${Math.round(s * 0.72)}px "Courier New", monospace`;
         g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(opt.mark ? '★' : String(v), 0, s * 0.04);
+        g.fillText(String(v), 0, s * 0.04);
       }
       g.restore();
     };
     // ---- もぐらたたき：穴は固定。どのカードも1周に1回だけ顔を出す ----
     const mole = (t) => {
-      const cols = 4, rows = 3, cw = W / cols, rh = H / rows, s = 66;
+      const cols = 4, rows = 3, cw = W / cols, rh = H / rows, s = 90;
       const P = q.period, ph = t % P;
       g.fillStyle = bg; g.fillRect(0, 0, W, H);
       for (let k = 0; k < 12; k++) {
-        const cx = cw * (k % cols) + cw / 2, hy = rh * Math.floor(k / cols) + rh * 0.78;
+        const cx = cw * (k % cols) + cw / 2, hy = rh * Math.floor(k / cols) + rh * 0.92;
         const it = q.items.find((x) => x.slot === k);
         // 穴の奥
-        g.fillStyle = '#050a07'; g.beginPath(); g.ellipse(cx, hy, 46, 13, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#050a07'; g.beginPath(); g.ellipse(cx, hy, 60, 13, 0, 0, Math.PI * 2); g.fill();
         if (it) {
           let d = (ph - it.off + P) % P, h = 0; // 出ている高さ 0〜1
-          if (d < 220) h = d / 220; else if (d < 900) h = 1; else if (d < 1120) h = 1 - (d - 900) / 220;
+          if (d < 110) h = d / 110; else if (d < 520) h = 1; else if (d < 630) h = 1 - (d - 520) / 110; // 素早く出て引っ込む
           if (h > 0) {
-            g.save(); g.beginPath(); g.rect(cx - 60, hy - rh, 120, rh); g.clip(); // 穴より下は見えない
+            g.save(); g.beginPath(); g.rect(cx - 70, hy - rh - 10, 140, rh + 10); g.clip(); // 穴より下は見えない
             card(cx, hy - s / 2 - 4 + (1 - h) * (s + 8), s, it.v);
             g.restore();
           }
         }
         // 穴のふち（手前）
-        g.strokeStyle = line; g.lineWidth = 4; g.beginPath(); g.ellipse(cx, hy, 48, 14, 0, 0, Math.PI); g.stroke();
+        g.strokeStyle = line; g.lineWidth = 4; g.beginPath(); g.ellipse(cx, hy, 62, 14, 0, 0, Math.PI); g.stroke();
       }
     };
     // ---- 観覧車：回転の中心は画面の下の外。上側だけが見える ----
-    const items = [...q.nums.map((v) => ({ v })), { mark: true }];
+    const items = q.nums.map((v) => ({ v }));
     const wheel = (t) => {
       g.fillStyle = bg; g.fillRect(0, 0, W, H);
-      const R = 420, cx = W / 2, cy = H + 230, n = items.length;
+      const R = 470, cx = W / 2, cy = H + 250, n = items.length;
       const a0 = q.dir * (t / q.period) * Math.PI * 2;
       g.strokeStyle = line; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
       items.forEach((it, i) => {
@@ -552,13 +552,13 @@ const WIDGETS = {
         const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
         if (y > H + 60) return;
         g.strokeStyle = '#183024'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.stroke();
-        card(x, y, 62, it.v, { rot: a + Math.PI / 2, mark: it.mark });
+        card(x, y, 104, it.v, { rot: a + Math.PI / 2 });
       });
     };
     // ---- メリーゴーランド：縦の軸のまわりを回る。裏側に来たカードは裏面しか見えない ----
     const carousel = (t) => {
       g.fillStyle = bg; g.fillRect(0, 0, W, H);
-      const n = items.length, R = 300, cx = W / 2, cy = H * 0.52;
+      const n = items.length, R = 290, cx = W / 2, cy = H * 0.5;
       const a0 = q.dir * (t / q.period) * Math.PI * 2;
       g.strokeStyle = line; g.lineWidth = 2; g.beginPath(); g.ellipse(cx, cy + 58, R + 20, 46, 0, 0, Math.PI * 2); g.stroke();
       const list = items.map((it, i) => {
@@ -568,8 +568,8 @@ const WIDGETS = {
       for (const p of list) {
         const sc = 0.62 + 0.38 * (p.z + 1) / 2; // 奥ほど小さい
         const x = cx + p.x * R, y = cy + 18 - p.z * 26;
-        g.strokeStyle = '#183024'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - 60 * sc); g.lineTo(x, y - 100); g.stroke();
-        card(x, y, 70 * sc, p.it.v, { sx: Math.max(0.06, Math.abs(p.z)), back: p.z < 0, mark: p.it.mark });
+        g.strokeStyle = '#183024'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - 60 * sc); g.lineTo(x, 0); g.stroke();
+        card(x, y, 112 * sc, p.it.v, { sx: Math.max(0.06, Math.abs(p.z)), back: p.z < 0 });
       }
     };
     const draw = { mole, wheel, carousel }[q.motion] || mole;

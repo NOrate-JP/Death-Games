@@ -44,7 +44,7 @@ export const meta = {
       <li><b>Scroll Number</b>：高速で流れる7〜9桁の数字をそのまま入力</li>
       <li><b>Touch Number</b>：12個の数字を小さい順に押す（順番を間違えたらMiss）</li>
       <li><b>Quick Math</b>：カードを全部使い、四則演算でお題の数を作る（不正解なし）</li>
-      <li><b>Flash Sum</b>：映像の中に現れる1〜9の数字カード（10〜12枚）をすべて足した数を答える。もぐらたたき・回る観覧車・メリーゴーランドなど。映像は同じ動きを繰り返すので、1周見れば全部わかる（観覧車とメリーゴーランドは★の札が1周の目印）</li>
+      <li><b>Flash Sum</b>：映像の中に現れる1〜9の数字カード（10〜12枚）をすべて足した数を答える。もぐらたたき・回る観覧車・メリーゴーランドなど。映像は同じ並び・同じ動きを繰り返すので、1周見れば全部わかる</li>
     </ul>`,
 };
 
@@ -155,11 +155,11 @@ function genFlash() {
     // 4×3の穴のうち n 個にカード。1周（period）の間に、どのカードもちょうど1回顔を出す
     const slots = shuffle([...Array(12).keys()]).slice(0, n);
     const order = shuffle([...Array(n).keys()]);
-    q.period = 7000;
+    q.period = 4200;
     const step = q.period / n;
     q.items = nums.map((v, i) => ({ v, slot: slots[i], off: Math.round(order.indexOf(i) * step + Math.random() * step * 0.5) }));
   } else {
-    q.period = motion === 'wheel' ? 11000 : 10000;
+    q.period = motion === 'wheel' ? 5200 : 4800; // 1周の時間（速めに）
     q.dir = pick([1, -1]);
   }
   return q;
