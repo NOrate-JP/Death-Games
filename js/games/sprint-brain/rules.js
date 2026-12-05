@@ -11,6 +11,7 @@ export const QTYPES = {
   scroll: { name: 'Scroll Number', desc: '高速で表示される数字を入力しなさい', opt: 'qScroll' },
   touch: { name: 'Touch Number', desc: '小さい順に数字をすべて押しなさい', opt: 'qTouch' },
   math: { name: 'Quick Math', desc: '四則演算ですばやくお題の数字を作りなさい', opt: 'qMath' },
+  flash: { name: 'Flash Sum', desc: '映像に現れる数字をすべて足しなさい', opt: 'qFlash' },
 };
 
 export const meta = {
@@ -25,6 +26,7 @@ export const meta = {
     { key: 'qScroll', label: '出題：Scroll Number', type: 'bool', default: true },
     { key: 'qTouch', label: '出題：Touch Number', type: 'bool', default: true },
     { key: 'qMath', label: '出題：Quick Math', type: 'bool', default: true },
+    { key: 'qFlash', label: '出題：Flash Sum', type: 'bool', default: true },
     { key: 'missPenalty', label: '不正解ペナルティ', type: 'bool', default: true, note: 'OFFなら間違えても再挑戦できる' },
     { key: 'surprise', label: '抜き打ち出題', type: 'bool', default: false, note: '出題形式を出さず「Ready…」から突然開始' },
     { key: 'timeLimit', label: '制限時間（秒）', type: 'number', min: 20, max: 300, default: 90, note: '時間切れ時は未正解者からランダムに1人が敗者' },
@@ -42,6 +44,7 @@ export const meta = {
       <li><b>Scroll Number</b>：高速で流れる7〜9桁の数字をそのまま入力</li>
       <li><b>Touch Number</b>：12個の数字を小さい順に押す（順番を間違えたらMiss）</li>
       <li><b>Quick Math</b>：カードを全部使い、四則演算でお題の数を作る（不正解なし）</li>
+      <li><b>Flash Sum</b>：映像の中に現れる1〜9の数字カード（10〜12枚）をすべて足した数を答える。もぐらたたき・回る観覧車・メリーゴーランドなど。映像は同じ動きを繰り返すので、1周見れば全部わかる（観覧車とメリーゴーランドは★の札が1周の目印）</li>
     </ul>`,
 };
 
@@ -141,10 +144,30 @@ function genMath() {
   }
   return { type: 'math', cards: [1, 2, 3, 4], target: 10, answer: 'clear', show: '1+2=3　3+3=6　6+4=10' };
 }
-const GEN = { cube: genCube, alpha: genAlpha, scroll: genScroll, touch: genTouch, math: genMath };
+// Flash Sum：位置・順番は固定のまま、動きだけで見づらくする（1周見れば全部わかる）
+function genFlash() {
+  const n = rint(10, 12);
+  const nums = Array.from({ length: n }, () => rint(1, 9));
+  const motion = pick(['mole', 'wheel', 'carousel']);
+  const sum = nums.reduce((a, b) => a + b, 0);
+  const q = { type: 'flash', motion, nums, answer: String(sum), show: `${nums.join('+')} = ${sum}` };
+  if (motion === 'mole') {
+    // 4×3の穴のうち n 個にカード。1周（period）の間に、どのカードもちょうど1回顔を出す
+    const slots = shuffle([...Array(12).keys()]).slice(0, n);
+    const order = shuffle([...Array(n).keys()]);
+    q.period = 7000;
+    const step = q.period / n;
+    q.items = nums.map((v, i) => ({ v, slot: slots[i], off: Math.round(order.indexOf(i) * step + Math.random() * step * 0.5) }));
+  } else {
+    q.period = motion === 'wheel' ? 11000 : 10000;
+    q.dir = pick([1, -1]);
+  }
+  return q;
+}
+const GEN = { cube: genCube, alpha: genAlpha, scroll: genScroll, touch: genTouch, math: genMath, flash: genFlash };
 
 // CPUの解答時間（ms）と正答率の目安
-const CPU_T = { cube: [12000, 32000], alpha: [6000, 18000], scroll: [4500, 14000], touch: [7000, 15000], math: [9000, 30000] };
+const CPU_T = { cube: [12000, 32000], alpha: [6000, 18000], scroll: [4500, 14000], touch: [7000, 15000], math: [9000, 30000], flash: [10000, 26000] };
 
 // 判定待ち時間：決着しそうな解答が届いてから、この間に届いた解答も「押した時刻」順で比べる
 export const GRACE_MS = 1000;
@@ -190,7 +213,7 @@ export function currentActor() { return null; } // 全員同時
 function normalize(q, v) {
   v = String(v ?? '').trim();
   if (q.type === 'alpha') return v.toUpperCase();
-  if (q.type === 'cube') return String(parseInt(v, 10));
+  if (q.type === 'cube' || q.type === 'flash') return String(parseInt(v, 10));
   return v.replace(/\s/g, '');
 }
 
@@ -304,6 +327,7 @@ export function applyAction(m, uid, a) {
 function wrongValue(q) {
   if (q.type === 'cube') return String(+q.answer + pick([-2, -1, 1, 2]));
   if (q.type === 'alpha') return pick('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter((c) => c !== q.answer));
+  if (q.type === 'flash') return String(Math.max(1, +q.answer + pick([-4, -3, -2, -1, 1, 2, 3, 4])));
   if (q.type === 'scroll') { const d = q.digits.split(''); const i = rint(0, d.length - 1); d[i] = String((+d[i] + rint(1, 8)) % 10); return d.join(''); }
   return 'miss';
 }

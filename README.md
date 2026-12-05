@@ -25,7 +25,7 @@ INDIAN SUM は `assets/cards/indian-sum/` に n0〜n5 / n10 / n15 / n20 / nm5 / 
 
 OLD MAID は `assets/cards/old-maid/` に A / 2〜10 / J / Q / K / joker / back（.png）。
 
-LAST CARD は `assets/cards/last-card/` に r1〜r6 / rskip / rrev / rd2（青は b〜、緑は g〜）/ wild / wd4 / back（.png）。
+LAST CARD は `assets/cards/last-card/` に r0〜r9 / rskip / rrev / rd2（青は b〜、緑は g〜、黄は y〜）/ wild / wd4 / back（.png）。
 
 RUSSIAN DECK は `assets/cards/russian-deck/` に dead / odead / revive / attack / sniper / give / cancel / shuffle / skip / reverse / bottom / search / change / ma〜me / mx / back（.png）。
 
@@ -196,10 +196,14 @@ export const firebaseConfig = {
 - ドロー重ね：D2にD2（色不問）、D2にWD4、WD4にWD4、WD4にD2は指定色と同じ色のみ
 - 引いたカードは、そのカードだけすぐ出せる。出せても出せなくても必ず「出す／パス」を本人が選ぶ（即座に次の人へ進むと、出せないカードを引いたことがバレるため）
 - LAST CARD! ボタンは常時表示。残り1枚になるプレイの前に押していないと3枚ドロー
-- 自分の番は出せないカードが暗くなる。まとめ出しONの時は、手札をタップして選び「出す」ボタンで出す（最後に選んだカードが上）
+- 自分の番は出せないカードが暗くなる。まとめ出しが有効な時は、手札をタップして選び「出す」ボタンで出す（最後に選んだカードが上）
+- WILD系で色を選ぶボタンは、その色で表示
 - まとめ出し（ON：2枚まで）：同じ数字・記号を2枚。SKIP×2で2人飛ばし、REVERSE×2は元通り、D2×2で+4
 - 記号あがり OFF：最後の1枚が記号（数字以外）だと上がれず2枚ドロー
 - 2人の時の REVERSE は SKIP と同じ
+- デッキの色数（3色/4色）・数字（1〜6/0〜9）。4色＋0〜9で公式UNOと同じ108枚（0は各色1枚、WILD系は4色なら各4枚）
+- 終了条件：最下位まで（従来）／1抜けのみ（1抜けが出たら残りの手札を公開し、数字=その数・SKIP/REVERSE/DRAW2=20点・WILD系=50点。最高点が敗者、同点は枚数が多い方、それも同じなら全員が順番に引き金を引く）
+- まとめ出し：ON（何枚でも）／2枚／OFF
 - バーストルール（既定OFF）：ドローで手札が設定枚数（既定12）以上になった瞬間に敗者
 
 ## スマホ対応メモ
@@ -216,3 +220,10 @@ export const firebaseConfig = {
 - 奪われた・渡した・REVIVEで使った等も、そのカードが飛んでいくタイミングで反映
 - 他プレイヤーの手札（3Dの扇）も、抜かれた瞬間に減り、届いた瞬間に増える
 - 山札があるゲーム（RUSSIAN DECK / LAST CARD）は、配る・引くカードが山札から飛ぶ
+
+## SPRINT BRAIN：Flash Sum
+
+- 映像に出てくる1〜9の数字カード（10〜12枚）の合計を答える
+- 映像は3種類：もぐらたたき（穴の位置は固定、1周7秒で全カードが1回ずつ顔を出す）／観覧車（回転の中心が画面の下の外、上側だけ見える）／メリーゴーランド（裏側に回ったカードは裏面）
+- 観覧車とメリーゴーランドは並び順が固定で、★の札が1周の目印
+- 複数の敗者に対応（match.js：m.loser.queue に残った人が順番に引き金を引く）

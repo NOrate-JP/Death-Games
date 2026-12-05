@@ -728,7 +728,8 @@ const App = {
     return new Promise((res) => {
       const md = $('#chooser');
       $('#chooserT').textContent = title;
-      $('#chooserOpts').innerHTML = options.map((o, i) => `<button data-i="${i}">${esc(o.label)}</button>`).join('') + '<button class="cancel" data-i="-1">やめる</button>';
+      // o.color を指定すると、ボタンをその色で塗る（色の指定など）
+      $('#chooserOpts').innerHTML = options.map((o, i) => `<button data-i="${i}"${o.color ? ` class="colored" style="background:${o.color};border-color:${o.color};color:${o.ink || '#fff'}"` : ''}>${esc(o.label)}</button>`).join('') + '<button class="cancel" data-i="-1">やめる</button>';
       $('#chooserOpts').classList.toggle('grid', options.length > 8); // 選択肢が多い時はマス目に並べる
       md.classList.add('on');
       md.querySelectorAll('button').forEach((b) => (b.onclick = () => { md.classList.remove('on'); const i = +b.dataset.i; res(i < 0 ? null : options[i].value); }));

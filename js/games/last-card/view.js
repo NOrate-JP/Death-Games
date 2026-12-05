@@ -1,6 +1,6 @@
 // LAST CARD : 表示（山札・場札・色リング・手札・LAST CARD! ボタン）
 import * as THREE from 'three';
-import { CARD_DEFS, COLORS, COLOR_NAME, COLOR_HEX, img, colorOf, valueOf, isWild, cardName, canPlayFirst, validPlay, topCard, vlabel } from './rules.js';
+import { CARD_DEFS, ALL_COLORS, colorsFor, COLOR_NAME, COLOR_HEX, COLOR_INK, cardPoint, img, colorOf, valueOf, isWild, cardName, canPlayFirst, validPlay, topCard, vlabel } from './rules.js';
 import { preloadCards, cardCanvas, cardURL } from '../../card-art.js';
 import { TABLE_Y } from '../../scene/scene.js';
 import { sfx } from '../../audio.js';
@@ -8,8 +8,8 @@ import { makeHandCard, layoutFan } from '../../hand-ui.js';
 import { HandMirror } from '../../hand-sync.js';
 
 const KEY = 'last-card';
-const VORDER = ['1', '2', '3', '4', '5', '6', 'skip', 'rev', 'd2', 'wild', 'wd4'];
-const sortKey = (id) => (colorOf(id) ? COLORS.indexOf(colorOf(id)) : 3) * 100 + VORDER.indexOf(valueOf(id));
+const VORDER = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'skip', 'rev', 'd2', 'wild', 'wd4'];
+const sortKey = (id) => (colorOf(id) ? ALL_COLORS.indexOf(colorOf(id)) : 4) * 100 + VORDER.indexOf(valueOf(id));
 
 export async function createView(ctx) {
   const v = new LastCardView(ctx);
@@ -81,8 +81,9 @@ class LastCardView {
       <div class="cc-badges" id="lcBadges"></div>
       <div class="rd-act lc-act" id="lcAct"></div>
       <button class="lc-say" id="lcSay">LAST CARD!</button>
-      <div class="hand-fan" id="lcHand"></div>`;
-    this.el = Object.fromEntries(['Top', 'Turn', 'Badges', 'Act', 'Say', 'Hand'].map((k) => [k.toLowerCase(), h.querySelector('#lc' + k)]));
+      <div class="hand-fan" id="lcHand"></div>
+      <div class="lc-score" id="lcScore"></div>`;
+    this.el = Object.fromEntries(['Top', 'Turn', 'Badges', 'Act', 'Say', 'Hand', 'Score'].map((k) => [k.toLowerCase(), h.querySelector('#lc' + k)]));
     this.el.say.onclick = () => {
       const m = this.ctx.getMatch(), me = this.ctx.me;
       if (!m?.sub?.hands?.[me]?.length || m.phase !== 'round') return;
@@ -95,7 +96,7 @@ class LastCardView {
   renderTop(m) {
     const s = m.sub; if (!s?.deck) return;
     const c = s.color;
-    this.el.top.innerHTML = `<span class="k">場の色</span><span class="lc-chip" style="background:${COLOR_HEX[c] || '#444'}">${COLOR_NAME[c] || '—'}</span>`
+    this.el.top.innerHTML = `<span class="k">場の色</span><span class="lc-chip" style="background:${COLOR_HEX[c] || '#444'};color:${COLOR_INK[c] || '#fff'}">${COLOR_NAME[c] || '—'}</span>`
       + `<span class="k">山札</span><b>${s.deck.length}</b>`
       + (s.pend ? `<span class="lc-pend">ドロー +${s.pend}</span>` : '')
       + `<span class="k">${s.dir > 0 ? '⟳ 時計回り' : '⟲ 逆回り'}</span>`
@@ -131,7 +132,24 @@ class LastCardView {
   }
 
   // ---------- 手札 ----------
-  multi() { return (this.lastM?.opts?.multi ?? 'off') === 'two'; }
+  multi() { return (this.lastM?.opts?.multi ?? 'off') !== 'off'; }
+  limit() { const v = this.lastM?.opts?.multi ?? 'off'; return v === 'on' ? 99 : v === 'two' ? 2 : 1; }
+  // 選択中のカードに足せるか：同じ数字・記号で、上限内で、どれか1枚が場に出せる
+  canAdd(m, id) {
+    const sel = this.sel;
+    if (!sel.length || sel.includes(id) || sel.length >= this.limit()) return false;
+    if (valueOf(sel[0]) !== valueOf(id)) return false;
+    return [...sel, id].some((x) => canPlayFirst(m.sub, x));
+  }
+  // 送る順番：最後に選んだカードが一番上。1枚目は場に出せるカードにする
+  orderCards(m, cards) {
+    if (validPlay(m, cards)) return cards;
+    const i = cards.findIndex((x, k) => k < cards.length - 1 && canPlayFirst(m.sub, x));
+    const j = i >= 0 ? i : cards.findIndex((x) => canPlayFirst(m.sub, x));
+    if (j < 0) return cards;
+    const c = cards.slice(); const [x] = c.splice(j, 1); c.unshift(x);
+    return c;
+  }
 
   // 選択中のカードに追加できるか（まとめ出し用）
   selectable(m, id) {
@@ -139,9 +157,7 @@ class LastCardView {
     if (s.drawn) return id === s.drawn && canPlayFirst(s, id);
     if (!this.sel.length) return canPlayFirst(s, id);
     if (this.sel.includes(id)) return true;
-    if (this.sel.length >= 2) return canPlayFirst(s, id);
-    const a = this.sel[0];
-    return (valueOf(a) === valueOf(id) && (validPlay(m, [a, id]) || validPlay(m, [id, a]))) || canPlayFirst(s, id);
+    return this.canAdd(m, id) || canPlayFirst(s, id);
   }
 
   renderHand(m) {
@@ -187,8 +203,9 @@ class LastCardView {
       // まとめ出し：タップで選択 → 「出す」ボタン
       const i = this.sel.indexOf(id);
       if (i >= 0) this.sel.splice(i, 1);
-      else if (this.sel.length === 1 && valueOf(this.sel[0]) === valueOf(id) && (validPlay(m, [this.sel[0], id]) || validPlay(m, [id, this.sel[0]]))) this.sel.push(id);
+      else if (this.canAdd(m, id)) this.sel.push(id);
       else this.sel = [id];
+      if (this.sel.length && !this.sel.some((x) => canPlayFirst(s, x))) this.sel = [];
       sfx.click?.();
       this.renderHand(m); this.renderAct(m);
       return;
@@ -200,11 +217,11 @@ class LastCardView {
     const m = this.lastM;
     if (!this.inputOn) return;
     // 並び順：最後に選んだカードが一番上。出せない順なら入れ替える
-    if (cards.length === 2 && !validPlay(m, cards)) cards = [cards[1], cards[0]];
+    cards = this.orderCards(m, cards);
     if (!validPlay(m, cards) && !(m.sub.drawn && cards[0] === m.sub.drawn)) return;
     let color = null;
     if (isWild(cards[cards.length - 1])) {
-      color = await this.ctx.choose('色を指定', COLORS.map((c) => ({ value: c, label: `${COLOR_NAME[c]}` })));
+      color = await this.ctx.choose('色を指定', colorsFor(m).map((c) => ({ value: c, label: `${COLOR_NAME[c]}`, color: COLOR_HEX[c], ink: COLOR_INK[c] })));
       if (!color) return;
     }
     if (!this.inputOn) return;
@@ -260,6 +277,7 @@ class LastCardView {
     this.lastM = m;
     switch (ev.t) {
       case 'lc_setup': {
+        this.el.score.classList.remove('on');
         this.setPile([], null); this.setDeck(ev.deck + 1);
         for (const u of m.seats) sc.setHandCount(u, 0);
         this.mirror.disp = []; this.renderHand(m); this._said = false;
@@ -318,11 +336,39 @@ class LastCardView {
       case 'lc_drawn': return;
       case 'lc_pass': if (ev.uid !== me) this.ctx.popText(`${name(ev.uid)} はパス`); await sc.wait(300); return;
       case 'lc_burst': this.ctx.alarmNow(); await this.ctx.reveal({ img: cardURL(KEY, 'back'), text: `${name(ev.uid)} の手札が ${ev.n}枚 — バースト！`, ms: 1600, forced: true }); return;
+      case 'lc_score': {
+        // 残りの手札を公開して点数計算
+        const box = this.el.score;
+        box.innerHTML = `<div class="lc-sh">${name(ev.winner)} が1抜け！ — 残りの手札で点数計算</div>`
+          + ev.rows.map((r) => `<div class="lc-sr ${ev.losers.includes(r.uid) ? 'lose' : ''}" data-u="${r.uid}"><div class="lc-sn">${name(r.uid)}</div>
+            <div class="lc-sc">${r.cards.map((c) => `<span class="lc-pc"><img src="${cardURL(KEY, img(c))}"><i>${cardPoint(c)}</i></span>`).join('')}</div>
+            <div class="lc-sp"><b>0</b>点 <small>${r.n}枚</small></div></div>`).join('')
+          + '<div class="lc-sf"></div>';
+        box.classList.add('on');
+        sfx.special();
+        for (const r of ev.rows) { // 1人ずつ点数を数え上げる
+          const row = box.querySelector(`.lc-sr[data-u="${r.uid}"]`), b = row.querySelector('b');
+          row.classList.add('open');
+          let acc = 0;
+          for (const [k, c] of r.cards.entries()) {
+            acc += cardPoint(c); b.textContent = acc;
+            row.querySelectorAll('.lc-pc')[k]?.classList.add('cnt');
+            sfx.tick(); await sc.wait(Math.max(40, 260 - r.cards.length * 12));
+          }
+          await sc.wait(250);
+        }
+        box.querySelector('.lc-sf').textContent = ev.losers.length > 1 ? `同点・同枚数 — ${ev.losers.map(name).join('、')} 全員が敗者` : `最高点：${name(ev.losers[0])}`;
+        box.querySelectorAll('.lc-sr.lose').forEach((x) => x.classList.add('flag'));
+        sfx.bust();
+        await sc.wait(1800);
+        return;
+      }
       case 'lc_out': sfx.special(); await this.ctx.banner(`${name(ev.uid)} 勝ち抜け`, `${ev.rank}抜け`, 1400); return;
       case 'lc_end': this.ctx.popText(`${name(ev.uid)} の手札が残った…`, 'r'); await sc.wait(600); return;
     }
   }
 
+  onPenalty() { this.el.score.classList.remove('on'); }
   dispose() {
     clearInterval(this._spin);
     const sc = this.ctx.scene;

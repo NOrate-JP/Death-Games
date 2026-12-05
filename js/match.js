@@ -92,6 +92,14 @@ export function isFinished(m) {
 
 export function advance(m) {
   if (m.phase !== 'execution') throw new Error('nothing to advance');
+  // 敗者が複数（同点など）：m.loser.queue に残っている人が順番に引き金を引く
+  const rest = (m.loser?.queue || []).filter((u) => m.alive[u]);
+  if (rest.length) {
+    const uid = rest.shift();
+    m.loser = { uid, text: m.loser.text, queue: rest };
+    declareLoser(m);
+    return;
+  }
   if (isFinished(m)) {
     m.phase = 'over';
     m.winners = aliveList(m);

@@ -4,10 +4,15 @@ import { pushEvent, aliveList } from '../../match.js';
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-export const COLORS = ['r', 'b', 'g'];
-export const COLOR_NAME = { r: '赤', b: '青', g: '緑' };
-export const COLOR_HEX = { r: '#c8322a', b: '#2f63c8', g: '#2f9a48' };
-const VALUES = ['1', '2', '3', '4', '5', '6', 'skip', 'rev', 'd2'];
+export const ALL_COLORS = ['r', 'b', 'g', 'y'];
+export const COLORS = ['r', 'b', 'g']; // 3色デッキ（既定）
+export const COLOR_NAME = { r: '赤', b: '青', g: '緑', y: '黄' };
+export const COLOR_HEX = { r: '#c8322a', b: '#2f63c8', g: '#2f9a48', y: '#e0b81c' };
+export const COLOR_INK = { r: '#fff', b: '#fff', g: '#fff', y: '#1a1206' };
+const VALUES = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'skip', 'rev', 'd2'];
+// このマッチで使う色
+export const colorsFor = (m) => ((m?.opts?.colors ?? '3') === '4' ? ALL_COLORS : COLORS);
+const multiLimit = (m) => { const v = m?.opts?.multi ?? 'off'; return v === 'on' ? 99 : v === 'two' ? 2 : 1; };
 const VLABEL = { skip: 'SKIP', rev: 'REVERSE', d2: 'DRAW 2', wild: 'WILD', wd4: 'WILD DRAW 4' };
 export const vlabel = (v) => VLABEL[v] || v;
 
@@ -15,7 +20,7 @@ export const vlabel = (v) => VLABEL[v] || v;
 export const CARD_DEFS = {};
 const CORNER = { skip: 'SK', rev: 'RV', d2: '+2' };
 const DESC = { skip: '次の人を飛ばす', rev: '順番を逆にする', d2: '次の人に2枚引かせる' };
-for (const c of COLORS) for (const v of VALUES) CARD_DEFS[c + v] = { label: VLABEL[v] || v, corner: CORNER[v] || v, color: c, value: v, bg: COLOR_HEX[c], ink: '#fff', type: /\d/.test(v) ? 'num' : 'sp', desc: DESC[v] || '' };
+for (const c of ALL_COLORS) for (const v of VALUES) CARD_DEFS[c + v] = { label: VLABEL[v] || v, corner: CORNER[v] || v, color: c, value: v, bg: COLOR_HEX[c], ink: COLOR_INK[c], type: /\d/.test(v) ? 'num' : 'sp', desc: DESC[v] || '' };
 CARD_DEFS.wild = { label: 'WILD', corner: 'W', value: 'wild', bg: '#1c1816', ink: '#fff', type: 'sp', desc: '好きな色を指定する' };
 CARD_DEFS.wd4 = { label: 'WILD DRAW 4', corner: '+4', value: 'wd4', bg: '#0e0b0a', ink: '#ffd060', type: 'sp', desc: '色を指定し、次の人に4枚引かせる' };
 
@@ -33,10 +38,17 @@ export const meta = {
   minPlayers: 2,
   maxPlayers: 6,
   options: [
+    { key: 'colors', label: 'デッキの色数', type: 'select', default: '3',
+      choices: [{ value: '3', label: '3色' }, { value: '4', label: '4色' }], note: '4色は黄色が加わる（WILD系も各4枚に）' },
+    { key: 'nums', label: 'デッキの数字', type: 'select', default: '1-6',
+      choices: [{ value: '1-6', label: '1〜6' }, { value: '0-9', label: '0〜9' }], note: '0〜9は0が各色1枚。4色＋0〜9で公式UNOと同じ108枚' },
+    { key: 'endMode', label: '終了条件', type: 'select', default: 'last',
+      choices: [{ value: 'first', label: '1抜けのみ' }, { value: 'last', label: '最下位まで' }],
+      note: '1抜けのみ：誰かが上がったら残りの手札を公開して点数計算。最も高い人が敗者' },
     { key: 'hand', label: '初期手札', type: 'number', min: 3, max: 9, default: 7 },
     { key: 'multi', label: 'まとめ出し', type: 'select', default: 'off',
-      choices: [{ value: 'two', label: 'ON（2枚まで）' }, { value: 'off', label: 'OFF' }],
-      note: '同じ数字・記号を2枚まとめて出せる（SKIP×2は2人飛ばし、REVERSE×2は元通り）' },
+      choices: [{ value: 'on', label: 'ON' }, { value: 'two', label: '2枚' }, { value: 'off', label: 'OFF' }],
+      note: '同じ数字・記号をまとめて出せる（ON：何枚でも ／ 2枚：2枚まで）。SKIP×nはn人飛ばし、REVERSEは偶数枚なら元通り' },
     { key: 'burst', label: 'バーストルール', type: 'bool', default: false,
       note: '手札が設定枚数以上になった瞬間にバースト（敗者）' },
     { key: 'burstN', label: 'バーストする枚数', type: 'number', min: 5, max: 30, default: 12, showIf: (o) => !!o.burst },
@@ -44,7 +56,7 @@ export const meta = {
       note: 'OFFだと、最後の1枚が記号カードの時は上がれず2枚ドロー' },
   ],
   rulesHtml: `
-    <p>赤・青・緑の3色、各色 1〜6・SKIP・REVERSE・DRAW 2 が2枚ずつ、WILD 2枚、WILD DRAW 4 2枚（計58枚）のミニマムなUNO風ゲーム。</p>
+    <p>赤・青・緑の3色、各色 1〜6・SKIP・REVERSE・DRAW 2 が2枚ずつ、WILD 2枚、WILD DRAW 4 2枚（計58枚）のミニマムなUNO風ゲーム。オプションで4色（黄を追加、WILD系は各4枚）・0〜9（0は各色1枚）にでき、両方にすると公式UNOと同じ108枚になります。</p>
     <ul>
       <li>場のカードと<b>同じ色</b>か<b>同じ数字・記号</b>、またはWILDを1ターンに1枚出す</li>
       <li>出さない（出せない）ときは1枚引く。<b>引いたそのカードだけ</b>は、出せるならすぐ出してもよい。出さないときは「パス」でターン終了</li>
@@ -63,7 +75,8 @@ export const meta = {
     <p>残り1枚になるカードを出す前に、<b>LAST CARD! ボタン</b>を押しておくこと（ボタンは常に表示。ドローの重ねがけの時も同じ）。忘れたまま残り1枚になると<b>3枚ドロー</b>。</p>
     <h3>オプション</h3>
     <ul>
-      <li><b>まとめ出し</b>：同じ数字・記号を2枚まで同時に出せる。SKIP×2は2人飛ばし、REVERSE×2は元通り、DRAW 2×2は4枚</li>
+      <li><b>まとめ出し</b>：同じ数字・記号を同時に出せる（ON：何枚でも ／ 2枚：2枚まで）。SKIP×nはn人飛ばし、REVERSEは偶数枚なら元通り、DRAW 2×nは2n枚</li>
+      <li><b>終了条件「1抜けのみ」</b>：誰かが上がった時点で残り全員の手札を公開し、数字＝その数、SKIP・REVERSE・DRAW 2＝20点、WILD・WILD DRAW 4＝50点で合計。最も高い人が敗者（同点なら枚数が多い人、それも同じなら全員が敗者）</li>
       <li><b>バーストルール</b>：手札が設定枚数（既定12枚）以上になった瞬間にバーストして敗者</li>
       <li><b>記号あがり</b>：OFFなら、最後の1枚が記号カード（数字以外）の時は上がれず2枚ドロー</li>
     </ul>`,
@@ -110,7 +123,14 @@ function drawN(m, uid, n) {
 export function startRound(m) {
   const al = aliveList(m), o = m.opts || {};
   const deck = [];
-  for (const id of Object.keys(CARD_DEFS)) for (let k = 1; k <= 2; k++) deck.push(`${id}.${k}`);
+  const cols = colorsFor(m), full = (o.nums ?? '1-6') === '0-9';
+  for (const c of cols) for (const v of VALUES) {
+    if (/^\d$/.test(v) && !full && (v === '0' || +v > 6)) continue;
+    const n = v === '0' ? 1 : 2; // 公式どおり0は各色1枚
+    for (let k = 1; k <= n; k++) deck.push(`${c}${v}.${k}`);
+  }
+  const wn = cols.length === 4 ? 4 : 2;
+  for (const w of ['wild', 'wd4']) for (let k = 1; k <= wn; k++) deck.push(`${w}.${k}`);
   shuffle(deck);
   const hands = {};
   for (const u of al) hands[u] = [];
@@ -152,10 +172,10 @@ export function canPlayFirst(s, id) {
 }
 // まとめ出しの組み合わせとして正しいか（order[0] が先に出て、order[last] が一番上になる）
 export function validPlay(m, ids) {
-  const s = m.sub, multi = (m.opts?.multi ?? 'off') === 'two';
-  if (!ids.length || ids.length > (multi ? 2 : 1)) return false;
+  const s = m.sub;
+  if (!ids.length || ids.length > multiLimit(m)) return false;
   if (!canPlayFirst(s, ids[0])) return false;
-  if (ids.length === 2 && valueOf(ids[0]) !== valueOf(ids[1])) return false;
+  if (ids.some((id) => valueOf(id) !== valueOf(ids[0]))) return false;
   return true;
 }
 
@@ -175,7 +195,7 @@ export function applyAction(m, uid, a) {
     if (s.drawn && (ids.length !== 1 || ids[0] !== s.drawn)) throw new Error('only the drawn card');
     if (!validPlay(m, ids)) throw new Error('cannot play');
     const last = ids[ids.length - 1];
-    if (isWild(last) && !COLORS.includes(a.color)) throw new Error('choose color');
+    if (isWild(last) && !colorsFor(m).includes(a.color)) throw new Error('choose color');
     for (const id of ids) h.splice(h.indexOf(id), 1);
     s.discard.push(...ids);
     s.color = isWild(last) ? a.color : colorOf(last);
@@ -203,8 +223,10 @@ export function applyAction(m, uid, a) {
       pushEvent(m, { t: 'lc_rev', dir: s.dir, n });
       if (n % 2 === 1 && activeList(m).length + (h.length ? 0 : 1) === 2) skip = 1; // 2人ならSKIP扱い
     }
-    let outNow = false;
-    if (!h.length) { s.out.push(uid); outNow = true; pushEvent(m, { t: 'lc_out', uid, rank: s.out.length }); }
+    if (!h.length) {
+      s.out.push(uid); pushEvent(m, { t: 'lc_out', uid, rank: s.out.length });
+      if ((m.opts?.endMode ?? 'last') === 'first') return scoreEnd(m, uid); // 1抜けで終了 → 点数計算
+    }
     if (checkEnd(m)) return;
     return beginTurn(m, stepFrom(m, uid, 1 + skip));
   }
@@ -234,6 +256,20 @@ export function applyAction(m, uid, a) {
   throw new Error('bad action');
 }
 
+// 公式ルールの点数：数字＝その数、SKIP・REVERSE・DRAW 2＝20点、WILD系＝50点
+export const cardPoint = (id) => { const v = valueOf(id); return /^\d$/.test(v) ? +v : (v === 'wild' || v === 'wd4') ? 50 : 20; };
+function scoreEnd(m, winner) {
+  const s = m.sub;
+  s.turn = null;
+  const rows = activeList(m).map((u) => ({ uid: u, cards: s.hands[u].slice(), score: s.hands[u].reduce((a, c) => a + cardPoint(c), 0), n: s.hands[u].length }));
+  rows.sort((a, b) => b.score - a.score || b.n - a.n);
+  const top = rows[0];
+  const losers = rows.filter((r) => r.score === top.score && r.n === top.n).map((r) => r.uid);
+  pushEvent(m, { t: 'lc_score', winner, rows, losers });
+  m.loser = { uid: losers[0], queue: losers.slice(1), text: `手札の点数が最も高い（${top.score}点・${top.n}枚）${losers.length > 1 ? `／同点${losers.length}人全員が敗者` : ''}` };
+  return true;
+}
+
 function checkEnd(m) {
   const act = activeList(m);
   if (act.length > 1) return false;
@@ -249,11 +285,11 @@ function checkEnd(m) {
 export const cpuDelay = () => 900 + Math.random() * 900;
 export function cpuAction(m, uid) {
   const s = m.sub, h = s.hands[uid];
-  const multi = (m.opts?.multi ?? 'off') === 'two';
+  const lim = multiLimit(m);
   const favColor = () => {
-    const c = { r: 0, b: 0, g: 0 };
+    const c = { r: 0, b: 0, g: 0, y: 0 };
     for (const id of h) if (colorOf(id)) c[colorOf(id)]++;
-    return COLORS.slice().sort((a, b) => c[b] - c[a])[0];
+    return colorsFor(m).slice().sort((a, b) => c[b] - c[a])[0];
   };
   const willLeave = (n) => h.length - n;
   const declare = (n) => willLeave(n) === 1 && Math.random() < 0.88; // たまに言い忘れる
@@ -269,9 +305,9 @@ export function cpuAction(m, uid) {
   ok.sort((a, b) => (isWild(a) ? 1 : 0) - (isWild(b) ? 1 : 0) || (isSymbol(b) ? 1 : 0) - (isSymbol(a) ? 1 : 0));
   const first = s.pend > 0 ? ok[0] : (Math.random() < 0.8 ? ok[0] : pick(ok));
   let cards = [first];
-  if (multi) {
-    const mate = h.find((id) => id !== first && valueOf(id) === valueOf(first));
-    if (mate && Math.random() < 0.7) cards = [first, mate];
+  if (lim > 1 && Math.random() < 0.75) {
+    const mates = h.filter((id) => id !== first && valueOf(id) === valueOf(first)).slice(0, lim - 1);
+    cards = [first, ...mates];
   }
   return { type: 'play', cards, color: favColor(), declare: declare(cards.length) };
 }
@@ -284,6 +320,7 @@ export function describeEvent(ev, name) {
     case 'lc_last': return `${name(ev.uid)}「LAST CARD!」`;
     case 'lc_draw': return ev.reason === 'forgot' ? `${name(ev.uid)} は宣言忘れで ${ev.n}枚ドロー` : ev.reason === 'symbol' ? `${name(ev.uid)} は記号で上がれず ${ev.n}枚ドロー` : `${name(ev.uid)} が ${ev.n}枚ドロー`;
     case 'lc_burst': return `${name(ev.uid)} バースト！（${ev.n}枚）`;
+    case 'lc_score': return `1抜け！ 残りの手札で点数計算：${ev.rows.map((r) => `${name(r.uid)} ${r.score}点(${r.n}枚)`).join('、')}`;
     case 'lc_out': return `${name(ev.uid)} 勝ち抜け（${ev.rank}抜け）`;
     case 'lc_rev': return ev.n === 2 ? 'REVERSE×2 — 順番は元のまま' : '順番が逆になった';
     default: return null;
