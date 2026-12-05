@@ -448,8 +448,11 @@ export class TableScene {
   seatPoint(uid, x, y, z) { const st = this.seats.get(uid); return st ? st.group.localToWorld(V(x, y, z)) : V(0, y, 0); }
   seatYaw(uid) { const st = this.seats.get(uid); return st ? st.group.rotation.y : 0; }
 
+  getHandCount(uid) { return this.seats.get(uid)?.handN ?? 0; }
   setHandCount(uid, n) {
-    const st = this.seats.get(uid); if (!st || st.isMe) return;
+    const st = this.seats.get(uid); if (!st) return;
+    st.handN = n; // 本当の枚数（表示は最大14枚）
+    if (st.isMe) return;
     n = Math.min(n, 14);
     if (st.handCount === n) return;
     st.handCount = n;
@@ -503,13 +506,18 @@ export class TableScene {
       mesh.quaternion.slerpQuaternions(q0, q1, t);
     }, easeOut);
   }
+  // 山札から引く演出（配るより少しゆっくり）。onArrive(k) で1枚ごとに到着通知
+  drawCards(uid, n, onArrive) {
+    return this.dealCards([uid], n, (u, k) => onArrive && onArrive(k), null, n > 1 ? 170 : 0);
+  }
   // 中央から各席へカードを配る演出。onArrive(uid, k) で到着通知
-  async dealCards(uids, n, onArrive) {
+  //   src を省略すると、ゲームが sc.deckPos を設定していれば山札から、なければ中央の上から配る
+  async dealCards(uids, n, onArrive, src = null, per = null) {
     if (!this._backCanvas || !uids.length) return;
     const tex = this.texFor('__back', this._backCanvas);
     const geo = new THREE.PlaneGeometry(0.12, 0.18);
-    const src = V(0, TABLE_Y + 0.4, 0);
-    const per = Math.max(35, Math.min(110, 1400 / (n * uids.length)));
+    src = src ? src.clone() : (this.deckPos ? this.deckPos.clone().add(V(0, 0.05, 0)) : V(0, TABLE_Y + 0.4, 0));
+    per = per ?? Math.max(35, Math.min(110, 1400 / (n * uids.length)));
     const all = [];
     for (let k = 1; k <= n; k++) {
       for (const u of uids) {

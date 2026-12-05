@@ -5,6 +5,7 @@ import { preloadCards, cardCanvas, cardURL } from '../../card-art.js';
 import { TABLE_Y } from '../../scene/scene.js';
 import { sfx } from '../../audio.js';
 import { makeHandCard, layoutFan } from '../../hand-ui.js';
+import { HandMirror } from '../../hand-sync.js';
 
 const KEY = 'last-card';
 const VORDER = ['1', '2', '3', '4', '5', '6', 'skip', 'rev', 'd2', 'wild', 'wd4'];
@@ -20,7 +21,8 @@ class LastCardView {
   constructor(ctx) {
     this.ctx = ctx;
     this.handEls = new Map();
-    this.handLimit = 0;
+    this.handLimit = Infinity;
+    this.mirror = new HandMirror();
     this.inputOn = false;
     this.lastM = null;
     this.sel = [];
@@ -38,6 +40,7 @@ class LastCardView {
     this.deckTop.rotation.x = -Math.PI / 2;
     g.add(this.deckBody, this.deckTop);
     sc.props.add(g); this.deckG = g;
+    sc.deckPos = g.position.clone().add(new THREE.Vector3(0, 0.03, 0)); // 配る・引くカードは山札から
     // 場札と色リング
     this.pile = sc.makeCard(`${KEY}:back`, cardCanvas(KEY, 'back'), 0.3);
     this.pile.rotation.set(-Math.PI / 2, 0, 0.08); this.pile.position.set(0.16, TABLE_Y + 0.006, 0.02); this.pile.visible = false;
@@ -147,11 +150,11 @@ class LastCardView {
     const box = this.el.hand;
     if (!hand) { box.style.display = 'none'; return; }
     box.style.display = '';
-    const myAct = this.inputOn && m.phase === 'round' && s.turn?.uid === me;
+    const myAct = this.inputOn && m.phase === 'round' && s.turn?.uid === me && !this.mirror.active;
     if (!myAct) this.sel = [];
     this.sel = this.sel.filter((id) => hand.includes(id));
     box.classList.toggle('lc-myturn', !!myAct); // 自分の番は出せないカードを暗くする
-    const shown = hand.slice(0, this.handLimit).sort((a, b) => sortKey(a) - sortKey(b));
+    const shown = this.mirror.view(hand).sort((a, b) => sortKey(a) - sortKey(b));
     const keep = new Set(); let prev = null;
     for (const id of shown) {
       keep.add(id);
@@ -206,7 +209,7 @@ class LastCardView {
     }
     if (!this.inputOn) return;
     this.inputOn = false; this.sel = [];
-    for (const c of cards) { const el = this.handEls.get(c); if (el) { this.handEls.delete(c); el.classList.add('leaving'); setTimeout(() => el.remove(), 320); } }
+    for (const c of cards) { this.mirror.leaveNow(c); const el = this.handEls.get(c); if (el) { this.handEls.delete(c); el.classList.add('leaving'); setTimeout(() => el.remove(), 320); } }
     this.renderAct(m);
     this.ctx.send({ type: 'play', cards, color });
   }
@@ -233,7 +236,11 @@ class LastCardView {
   }
 
   // ---------- 同期 ----------
-  onQueue(evs, m) { if (evs.some((e) => e.t === 'lc_setup')) { this.handLimit = 0; this.renderHand(m); } }
+  onQueue(evs, m) {
+    if (evs.some((e) => e.t === 'lc_setup')) this.mirror.disp = [];
+    else this.mirror.hold();
+    this.renderHand(m);
+  }
   setInput(on, m) {
     this.inputOn = on; this.lastM = m;
     this.renderHand(m); this.renderAct(m); this.renderSay(m);
@@ -242,7 +249,7 @@ class LastCardView {
     this.lastM = m;
     const s = m.sub; if (!s?.deck) return;
     if (!s.declared?.[this.ctx.me]) this._said = false;
-    this.handLimit = Infinity;
+    this.mirror.release();
     for (const u of m.seats) this.ctx.scene.setHandCount(u, m.alive[u] ? (s.hands[u] || []).length : 0);
     this.renderTop(m); this.showTurn(m); this.renderHand(m); this.renderAct(m); this.renderSay(m);
   }
@@ -255,10 +262,20 @@ class LastCardView {
       case 'lc_setup': {
         this.setPile([], null); this.setDeck(ev.deck + 1);
         for (const u of m.seats) sc.setHandCount(u, 0);
-        this.handLimit = 0; this.renderHand(m); this._said = false;
+        this.mirror.disp = []; this.renderHand(m); this._said = false;
         await this.ctx.banner('LAST CARD', `手札 ${ev.hand}枚 ／ スタート：${name(ev.start)}`, 1600);
-        await sc.dealCards(ev.players, ev.hand, (u, k) => { if (u === me) { this.handLimit = k; this.renderHand(m); } else sc.setHandCount(u, k); });
-        this.handLimit = Infinity; this.renderHand(m);
+        let deckN = ev.deck + 1 + ev.hand * ev.players.length; this.setDeck(deckN);
+        await sc.dealCards(ev.players, ev.hand, (u, k) => {
+          sc.setHandCount(u, k); this.setDeck(--deckN);
+          if (u === me) { this.mirror.arrive(m.sub?.hands?.[me]); this.renderHand(m); }
+        });
+        { // 山札の一番上をめくって場に出す
+          const mesh = sc.makeCard(`${KEY}:${img(ev.first)}`, cardCanvas(KEY, img(ev.first)), 0.3);
+          const from = this.deckG.position.clone().add(new THREE.Vector3(0, 0.1, 0)), to = this.pile.position.clone();
+          mesh.position.copy(from); sc.scene.add(mesh);
+          await sc.tween(450, (t) => { mesh.position.lerpVectors(from, to, t); mesh.position.y += Math.sin(t * Math.PI) * 0.15; mesh.rotation.set(-Math.PI / 2 - Math.PI * (1 - t), 0, 0.08 * t); });
+          sc.scene.remove(mesh); this.setDeck(ev.deck);
+        }
         sfx.card(); this.setPile([ev.first], colorOf(ev.first));
         this.ctx.popText(`最初の場札：${cardName(ev.first)}`);
         await sc.wait(600);
@@ -267,6 +284,7 @@ class LastCardView {
       case 'lc_turn': this.showTurn({ ...m, sub: { ...m.sub, turn: { uid: ev.uid }, pend: ev.pend, drawn: null } }); if (ev.uid === me) sfx.tick(); await sc.wait(150); return;
       case 'lc_play': {
         sc.setHandCount(ev.uid, ev.left);
+        if (ev.uid === me) { for (const c of ev.cards) this.mirror.leaveByEvent(c); this.renderHand(m); }
         const pos = this.pile.position.clone().add(new THREE.Vector3(0, 0.01, 0));
         for (let i = 0; i < ev.cards.length; i++) {
           const id = ev.cards[i];
@@ -288,12 +306,13 @@ class LastCardView {
         if (ev.reason === 'forgot') { sfx.bust(); this.ctx.banner(`${name(ev.uid)} 宣言忘れ！`, 'LAST CARD! を言わなかったので 3枚ドロー', 1300, 'red'); await sc.wait(900); }
         else if (ev.reason === 'symbol') { sfx.bust(); this.ctx.banner(`${name(ev.uid)} は上がれない`, '最後が記号カード — 2枚ドロー', 1300, 'red'); await sc.wait(900); }
         else if (ev.reason === 'pend') this.ctx.popText(`${name(ev.uid)} は ${ev.n}枚ドロー…`, 'r');
-        this.setDeck(ev.deck);
-        sfx.deal();
-        const n = Math.min(ev.n, 8);
-        if (n) await sc.dealCards([ev.uid], n, () => {});
-        sc.setHandCount(ev.uid, ev.left);
-        if (ev.uid === me) this.renderHand({ ...m });
+        // 1枚ずつ山札から飛んできて、届いた瞬間に手札が増える
+        let cnt = ev.left - ev.n, deckN = ev.deck + ev.n;
+        if (ev.n) await sc.drawCards(ev.uid, ev.n, () => {
+          sc.setHandCount(ev.uid, ++cnt); this.setDeck(Math.max(0, --deckN));
+          if (ev.uid === me) { this.mirror.arrive(m.sub?.hands?.[me]); this.renderHand(m); }
+        });
+        this.setDeck(ev.deck); sc.setHandCount(ev.uid, ev.left);
         return;
       }
       case 'lc_drawn': return;

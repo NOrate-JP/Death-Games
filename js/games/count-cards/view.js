@@ -6,6 +6,7 @@ import { preloadCards, cardCanvas, cardURL } from '../../card-art.js';
 import { TABLE_Y } from '../../scene/scene.js';
 import { sfx } from '../../audio.js';
 import { makeHandCard, layoutFan } from '../../hand-ui.js';
+import { HandMirror } from '../../hand-sync.js';
 
 const KEY = 'count-cards';
 
@@ -42,7 +43,8 @@ class CountCardsView {
     this.field = 0; this.target = 0;
     this.inputOn = false;
     this.handEls = new Map(); // key -> button
-    this.handLimit = 0; // 配札演出が終わるまで手札は見せない
+    this.handLimit = Infinity;
+    this.mirror = new HandMirror(); // 手札の見た目を演出と同期
     this.lastM = null;
   }
 
@@ -124,6 +126,7 @@ class CountCardsView {
   // ---- 完全同期 ----
   sync(m) {
     this.lastM = m;
+    this.mirror.release(); // 演出が終わったので状態どおりに
     const s = m.sub; if (!s) return;
     this.field = s.field; this.target = s.target; this.setNums();
     for (const u of m.seats) this.ctx.scene.setHandCount(u, m.alive[u] ? (s.hands[u] || []).length : 0);
@@ -169,8 +172,8 @@ class CountCardsView {
     const box = this.el.hand;
     if (!hand) { box.style.display = 'none'; return; }
     box.style.display = '';
-    const legal = new Set(this.inputOn && m.phase === 'round' ? legalIndices(m, me) : []);
-    const order = hand.map((id, i) => ({ id, i })).sort((a, b) => CARD_ORDER.indexOf(a.id) - CARD_ORDER.indexOf(b.id) || a.i - b.i)
+    const legal = new Set(this.inputOn && m.phase === 'round' && !this.mirror.active ? legalIndices(m, me) : []);
+    const order = this.mirror.view(hand).map((id, i) => ({ id, i })).sort((a, b) => CARD_ORDER.indexOf(a.id) - CARD_ORDER.indexOf(b.id) || a.i - b.i)
       .slice(0, this.handLimit);
     const seen = {};
     const keep = new Set();
@@ -198,7 +201,10 @@ class CountCardsView {
   }
 
   onQueue(evs, m) {
-    if (evs.some((e) => e.t === 'cc_setup')) { this.handLimit = 0; this.renderHand(m); }
+    // 演出中は「今見えている手札」を固定し、届いた／出した瞬間にだけ変える
+    if (evs.some((e) => e.t === 'cc_setup')) this.mirror.disp = [];
+    else this.mirror.hold();
+    this.renderHand(m);
   }
 
   setInput(on, m) { this.inputOn = on; this.lastM = m; this.renderHand(m); }
@@ -214,6 +220,7 @@ class CountCardsView {
       if (!target || !this.inputOn) return;
     }
     this.inputOn = false;
+    this.mirror.leaveNow(id); // 出した瞬間に手札から消す
     btn.classList.remove('peek');
     btn.classList.add('leaving');
     for (const [k, v] of this.handEls) if (v === btn) this.handEls.delete(k); // 使ったカードの要素は再利用しない
@@ -230,13 +237,12 @@ class CountCardsView {
         this.clearPile();
         this.field = 0; this.target = ev.target; this.setNums();
         for (const u of m.seats) sc.setHandCount(u, 0);
-        this.handLimit = 0; this.renderHand(m);
+        this.mirror.disp = []; this.renderHand(m);
         await this.ctx.banner(`目標値 ${ev.target}`, `手札 ${ev.hs}枚　／　スタート：${name(ev.start)}`, 1700);
         await sc.dealCards(ev.players, ev.hs, (u, k) => {
-          if (u === this.ctx.me) { this.handLimit = k; this.renderHand(m); }
-          else sc.setHandCount(u, k);
+          sc.setHandCount(u, k);
+          if (u === this.ctx.me) { this.mirror.arrive(m.sub?.hands?.[u]); this.renderHand(m); }
         });
-        this.handLimit = Infinity; this.renderHand(m);
         return;
       }
       case 'cc_turn': {
@@ -250,6 +256,10 @@ class CountCardsView {
         if (ev.forced) this.ctx.popText('RANDOM!', 'r');
         const mesh = this.addPileMesh(ev.card);
         sc.setHandCount(ev.uid, ev.left);
+        if (ev.uid === this.ctx.me) { // 自分でクリックした分は消し済み。RANDOM等で出された場合はここで消す
+          this.mirror.leaveByEvent(ev.card);
+          this.renderHand(m);
+        }
         // ① 何のカードが出たかを全員に見せる
         const fly = sc.flyCard(mesh, ev.uid, this.pilePos(), Math.random() * 6);
         sfx.card();
@@ -273,9 +283,11 @@ class CountCardsView {
       }
       case 'cc_transfer': this.ctx.popText(`DOUBLE → ${name(ev.to)}`); await sc.wait(600); return;
       case 'cc_draw': {
-        const cur = m.sub?.hands?.[ev.uid]?.length;
-        await sc.dealCards([ev.uid], ev.n, () => {});
-        if (cur !== undefined) sc.setHandCount(ev.uid, cur);
+        let cnt = sc.getHandCount(ev.uid);
+        await sc.drawCards(ev.uid, ev.n, () => {
+          sc.setHandCount(ev.uid, ++cnt);
+          if (ev.uid === this.ctx.me) { this.mirror.arrive(m.sub?.hands?.[ev.uid]); this.renderHand(m); }
+        });
         return;
       }
       case 'cc_lose': {

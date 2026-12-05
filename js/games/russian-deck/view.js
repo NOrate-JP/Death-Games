@@ -5,6 +5,7 @@ import { preloadCards, cardCanvas, cardURL } from '../../card-art.js';
 import { TABLE_Y } from '../../scene/scene.js';
 import { sfx } from '../../audio.js';
 import { makeHandCard, layoutFan } from '../../hand-ui.js';
+import { HandMirror } from '../../hand-sync.js';
 
 const KEY = 'russian-deck';
 const ART = Object.fromEntries(Object.entries(CARD_DEFS).map(([k, d]) => [k, { ...d, type: 'sp' }]));
@@ -22,7 +23,8 @@ class RussianDeckView {
   constructor(ctx) {
     this.ctx = ctx;
     this.handEls = new Map();
-    this.handLimit = 0;
+    this.handLimit = Infinity;
+    this.mirror = new HandMirror();
     this.inputOn = false;
     this.lastM = null;
     this.sending = false;
@@ -40,6 +42,7 @@ class RussianDeckView {
     g.add(this.deckBody, this.deckTop);
     sc.props.add(g);
     this.deckG = g;
+    sc.deckPos = g.position.clone().add(new THREE.Vector3(0, 0.03, 0)); // 配る・引くカードは山札から
     // 公開中のOPEN DEADの位置を示す赤い札（山札からはみ出させる）
     this.odMark = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.006, 0.34), new THREE.MeshBasicMaterial({ color: 0xff2010 }));
     this.odMark.visible = false; g.add(this.odMark);
@@ -85,6 +88,7 @@ class RussianDeckView {
       const m = this.ctx.getMatch();
       if (!m || !canCancel(m, this.ctx.me) || this.ctx.now() > m.sub.react.deadline) return;
       this.el.cancel.disabled = true;
+      this.mirror.leaveNow('cancel'); this.renderHand(m);
       this.ctx.send({ type: 'cancel' }, { quiet: true });
     };
   }
@@ -149,8 +153,8 @@ class RussianDeckView {
     const box = this.el.hand;
     if (!hand) { box.style.display = 'none'; return; }
     box.style.display = '';
-    const myAct = this.inputOn && m.phase === 'round' && s.phase === 'act' && s.turn.uid === me;
-    const order = hand.map((id, i) => ({ id, i })).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id) || a.i - b.i).slice(0, this.handLimit);
+    const myAct = this.inputOn && m.phase === 'round' && s.phase === 'act' && s.turn.uid === me && !this.mirror.active;
+    const order = this.mirror.view(hand).map((id, i) => ({ id, i })).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id) || a.i - b.i).slice(0, this.handLimit);
     const seen = {}, keep = new Set();
     let prev = null;
     for (const { id, i } of order) {
@@ -207,6 +211,8 @@ class RussianDeckView {
     this.inputOn = false;
     for (const [k, v] of this.handEls) if (v === btn) this.handEls.delete(k);
     btn.classList.remove('peek'); btn.classList.add('leaving'); setTimeout(() => btn.remove(), 320);
+    for (const i of idxs) this.mirror.leaveNow(h[i]); // 出した瞬間に手札から消す
+    this.renderHand(m);
     this.renderAct(m);
     this.ctx.send({ type: 'play', idx: idxs, target });
   }
@@ -232,7 +238,7 @@ class RussianDeckView {
       const h = s.hands[me];
       box.className = 'rd-modal on';
       box.innerHTML = `<div class="rd-mh">${this.ctx.name(s.give.from)} に渡すカードを1枚選んでください</div><div class="rd-mc">${h.map((c, i) => `<button data-i="${i}"><img src="${cardURL(KEY, c)}"><span>${L(c)}</span></button>`).join('')}</div>`;
-      box.querySelectorAll('button[data-i]').forEach((b) => (b.onclick = () => { if (!this.inputOn) return; this.inputOn = false; box.className = 'rd-modal'; this._modalKey = null; this.ctx.send({ type: 'give', idx: +b.dataset.i }); }));
+      box.querySelectorAll('button[data-i]').forEach((b) => (b.onclick = () => { if (!this.inputOn) return; this.inputOn = false; box.className = 'rd-modal'; this._modalKey = null; this.mirror.leaveNow(h[+b.dataset.i]); this.renderHand(m); this.ctx.send({ type: 'give', idx: +b.dataset.i }); }));
       return;
     }
     if (this.inputOn && s?.phase === 'change' && s.change.uid === me) {
@@ -279,7 +285,11 @@ class RussianDeckView {
   }
 
   // ---------- 同期 ----------
-  onQueue(evs, m) { if (evs.some((e) => e.t === 'rd_setup')) { this.handLimit = 0; this.renderHand(m); } }
+  onQueue(evs, m) {
+    if (evs.some((e) => e.t === 'rd_setup')) this.mirror.disp = [];
+    else this.mirror.hold();
+    this.renderHand(m);
+  }
   setInput(on, m) {
     this.inputOn = on; this.lastM = m;
     this.renderHand(m); this.renderAct(m); this.renderModal(m);
@@ -287,7 +297,7 @@ class RussianDeckView {
   sync(m) {
     this.lastM = m;
     const s = m.sub; if (!s?.deck) return;
-    this.handLimit = Infinity;
+    this.mirror.release();
     for (const u of m.seats) this.ctx.scene.setHandCount(u, m.alive[u] ? (s.hands[u] || []).length : 0);
     this.renderTop(m); this.showTurn(m); this.renderHand(m); this.renderAct(m); this.renderPeek(m); this.renderModal(m);
   }
@@ -301,12 +311,12 @@ class RussianDeckView {
         this.setDiscard(null); this.setDeck(ev.deck);
         this.el.peek.innerHTML = '';
         for (const u of m.seats) sc.setHandCount(u, 0);
-        this.handLimit = 0; this.renderHand(m);
+        this.mirror.disp = []; this.renderHand(m);
         await this.ctx.banner('RUSSIAN DECK', `DEAD ${ev.deads}枚 ／ 全員に REVIVE 1枚 ／ スタート：${name(ev.start)}`, 1800);
         await sc.dealCards(ev.players, 8, (u, k) => {
-          if (u === me) { this.handLimit = k; this.renderHand(m); } else sc.setHandCount(u, k);
+          sc.setHandCount(u, k);
+          if (u === me) { this.mirror.arrive(m.sub?.hands?.[me]); this.renderHand(m); }
         });
-        this.handLimit = Infinity; this.renderHand(m);
         sfx.rattle?.(10);
         this.ctx.popText(`山札に DEAD を ${ev.deads}枚 入れてシャッフル`, 'r');
         await sc.wait(700);
@@ -315,6 +325,7 @@ class RussianDeckView {
       case 'rd_turn': this.showTurn({ ...m, sub: { ...m.sub, turn: { uid: ev.uid, left: ev.left } } }); if (ev.uid === me) sfx.tick(); await sc.wait(200); return;
       case 'rd_play': {
         sc.setHandCount(ev.uid, ev.left);
+        if (ev.uid === me) { for (const c of ev.cards) this.mirror.leaveByEvent(c); this.renderHand(m); }
         const mesh = sc.makeCard(`${KEY}:${ev.cards[0]}`, cardCanvas(KEY, ev.cards[0]), 0.2);
         const fly = sc.flyCard(mesh, ev.uid, this.discard.position.clone().add(new THREE.Vector3(0, 0.01, 0)), 0.15);
         sfx.card();
@@ -326,6 +337,8 @@ class RussianDeckView {
       case 'rd_window': sfx.tick(); return;
       case 'rd_cancel': {
         sc.setHandCount(ev.uid, ev.left);
+        if (ev.uid === me) { this.mirror.leaveByEvent('cancel'); this.renderHand(m); }
+        { const mesh = sc.makeCard(`${KEY}:cancel`, cardCanvas(KEY, 'cancel'), 0.2); sc.flyCard(mesh, ev.uid, this.discard.position.clone().add(new THREE.Vector3(0, 0.01, 0)), 0.3, 420).then(() => sc.scene.remove(mesh)); }
         sfx.bust();
         this.setDiscard('cancel');
         sfx.special();
@@ -361,8 +374,11 @@ class RussianDeckView {
         const from = ev.from, to = ev.to;
         if (ev.t === 'rd_steal' && !ev.card) { this.ctx.popText(`${name(from)} は手札がない`); return; }
         const mesh = sc.makeCard('__back', cardCanvas(KEY, 'back'), 0.14);
+        sc.setHandCount(from, Math.max(0, sc.getHandCount(from) - 1)); // 抜いた瞬間に減る
+        if (me === from) { this.mirror.leaveByEvent(ev.card); this.renderHand(m); }
         await sc.flyCard(mesh, from, sc.handWorldPos(to), 0, 600); sc.scene.remove(mesh);
-        sc.setHandCount(from, (m.sub?.hands?.[from] || []).length); sc.setHandCount(to, (m.sub?.hands?.[to] || []).length);
+        sc.setHandCount(to, sc.getHandCount(to) + 1); // 届いた瞬間に増える
+        if (me === to) { this.mirror.arrive(m.sub?.hands?.[me], 1, [ev.card]); this.renderHand(m); }
         if (me === to) this.ctx.popText(`${L(ev.card)} を手に入れた`, 'g');
         else if (me === from) this.ctx.popText(`${L(ev.card)} を${ev.t === 'rd_steal' ? '奪われた' : '渡した'}`, 'r');
         else this.ctx.popText(`${name(from)} → ${name(to)} にカードが1枚`);
@@ -373,7 +389,10 @@ class RussianDeckView {
         this.setDeck(ev.deck, openDeadPos(m.sub || {}));
         if (ev.bottom) this.ctx.popText(`${name(ev.uid)} は一番下から引いた`);
         sfx.deal();
-        await sc.dealCards([ev.uid], 1, () => sc.setHandCount(ev.uid, ev.left));
+        await sc.drawCards(ev.uid, 1, () => {
+          sc.setHandCount(ev.uid, ev.left);
+          if (ev.uid === me) { this.mirror.arrive(m.sub?.hands?.[me]); this.renderHand(m); }
+        });
         return;
       }
       case 'rd_dead': {
@@ -381,7 +400,14 @@ class RussianDeckView {
         if (!ev.revived) this.ctx.alarmNow(); // 助からない：引いた瞬間に警報
         else sfx.bust();
         await this.ctx.reveal({ img: cardURL(KEY, 'dead'), text: `${name(ev.uid)} が DEAD を引いた！`, ms: 1800 });
-        if (ev.revived) { sfx.special(); this.ctx.popText('REVIVE！ 首の皮一枚つながった', 'g'); await sc.wait(900); }
+        if (ev.revived) {
+          sfx.special(); this.ctx.popText('REVIVE！ 首の皮一枚つながった', 'g');
+          sc.setHandCount(ev.uid, Math.max(0, sc.getHandCount(ev.uid) - 1));
+          if (ev.uid === me) { this.mirror.leaveByEvent('revive'); this.renderHand(m); }
+          const mesh = sc.makeCard(`${KEY}:revive`, cardCanvas(KEY, 'revive'), 0.2);
+          await sc.flyCard(mesh, ev.uid, this.discard.position.clone().add(new THREE.Vector3(0, 0.01, 0)), 0.2, 500); sc.scene.remove(mesh); this.setDiscard('revive');
+          await sc.wait(500);
+        }
         return;
       }
       case 'rd_revive': if (ev.uid !== me) this.ctx.popText(`${name(ev.uid)} が DEAD を山札に戻している…`); await sc.wait(300); return;

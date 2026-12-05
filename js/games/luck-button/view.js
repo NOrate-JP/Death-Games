@@ -5,6 +5,7 @@ import { preloadCards, cardCanvas, cardURL } from '../../card-art.js';
 import { TABLE_Y } from '../../scene/scene.js';
 import { sfx } from '../../audio.js';
 import { makeHandCard, layoutFan } from '../../hand-ui.js';
+import { HandMirror } from '../../hand-sync.js';
 
 const KEY = 'luck-button';
 const ART_DEFS = Object.fromEntries(Object.entries(CARD_DEFS).map(([k, d]) => [k, { ...d, type: 'sp' }]));
@@ -24,7 +25,8 @@ class LuckButtonView {
     this.ctx = ctx;
     this.inputOn = false;
     this.handEls = new Map();
-    this.handLimit = 0;
+    this.handLimit = Infinity;
+    this.mirror = new HandMirror();
     this.lastM = null;
     this.pressing = -1;
     this.hover = -1;
@@ -325,8 +327,8 @@ class LuckButtonView {
     const box = this.el.hand;
     if (!hand) { box.style.display = 'none'; return; }
     box.style.display = '';
-    const usable = this.inputOn && this.pressing < 0 && m.phase === 'round' && canUseCard(m, me);
-    const order = hand.map((id, i) => ({ id, i })).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id) || a.i - b.i).slice(0, this.handLimit);
+    const usable = this.inputOn && this.pressing < 0 && m.phase === 'round' && canUseCard(m, me) && !this.mirror.active;
+    const order = this.mirror.view(hand).map((id, i) => ({ id, i })).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id) || a.i - b.i).slice(0, this.handLimit);
     const seen = {}, keep = new Set();
     let prev = null;
     for (const { id, i } of order) {
@@ -356,13 +358,16 @@ class LuckButtonView {
     btn.classList.remove('peek'); btn.classList.add('leaving');
     for (const [k, v] of this.handEls) if (v === btn) this.handEls.delete(k); // 使ったカードの要素は再利用しない
     setTimeout(() => btn.remove(), 320);
+    this.mirror.leaveNow(btn.dataset.card); // 出した瞬間に手札から消す
     this.el.hand.querySelectorAll('.hand-card').forEach((b) => b.classList.add('locked'));
     this.ctx.send({ type: 'card', idx: +btn.dataset.idx, card: btn.dataset.card });
   }
 
   // ---------- 同期 ----------
   onQueue(evs, m) {
-    if (evs.some((e) => e.t === 'lb_setup')) { this.handLimit = 0; this.renderHand(m); }
+    if (evs.some((e) => e.t === 'lb_setup')) this.mirror.disp = [];
+    else this.mirror.hold();
+    this.renderHand(m);
   }
   setInput(on, m) {
     this.inputOn = on; this.lastM = m;
@@ -373,7 +378,7 @@ class LuckButtonView {
   sync(m) {
     this.lastM = m;
     const s = m.sub; if (!s?.pressed) return;
-    this.handLimit = Infinity;
+    this.mirror.release();
     for (const u of m.seats) this.ctx.scene.setHandCount(u, m.alive[u] ? (s.hands[u] || []).length : 0);
     if (m.phase === 'round' && s.turn) { this.moveDevice(s.turn.uid, this.atUid === null); this.showTurn(m, s.turn.uid, s.turn); }
     else { this.showTurn(m, null); this.focus(false); }
@@ -398,11 +403,11 @@ class LuckButtonView {
         this.el.risk.innerHTML = '<span class="k">OUTボタン</span><b class="o">1</b><span class="k">残りボタン</span><b>12</b><span class="k">次に押してOUTの確率</span><b class="p">8%</b>';
         await this.ctx.banner('LUCK BUTTON', `12個のうち1つがOUT　／　手札 ${ev.hs}枚　／　スタート：${name(ev.start)}`, 1700);
         for (const u of m.seats) sc.setHandCount(u, 0);
-        this.handLimit = 0; this.renderHand(m);
+        this.mirror.disp = []; this.renderHand(m);
         if (ev.hs > 0) await sc.dealCards(ev.players, ev.hs, (u, k) => {
-          if (u === me) { this.handLimit = k; this.renderHand(m); } else sc.setHandCount(u, k);
+          sc.setHandCount(u, k);
+          if (u === me) { this.mirror.arrive(m.sub?.hands?.[me]); this.renderHand(m); }
         });
-        this.handLimit = Infinity; this.renderHand(m);
         return;
       }
       case 'lb_turn': {
@@ -417,13 +422,21 @@ class LuckButtonView {
       case 'lb_card': {
         const d = CARD_DEFS[ev.card];
         sc.setHandCount(ev.uid, ev.left);
+        if (ev.uid === me) { this.mirror.leaveByEvent(ev.card); this.renderHand(m); }
         sfx.card();
+        { // 出したカードがテーブルへ飛ぶ
+          const mesh = sc.makeCard(`${KEY}:${ev.card}`, cardCanvas(KEY, ev.card), 0.2);
+          const to = new THREE.Vector3(0, TABLE_Y + 0.01, 0).lerp(sc.handWorldPos(ev.uid), 0.35);
+          sc.flyCard(mesh, ev.uid, to, Math.random() * 6, 500).then(() => setTimeout(() => sc.scene.remove(mesh), 900));
+        }
         await this.ctx.reveal({ img: cardURL(KEY, ev.card), who: name(ev.uid), ms: 1100 });
         sfx.special();
         switch (ev.card) {
           case 'skip': this.ctx.popText('SKIP — ボタンを押さずにターン終了', 'b'); break;
           case 'discard':
-            if (ev.discarded) { sc.setHandCount(ev.target, ev.targetLeft); this.ctx.popText(`${name(ev.target)} の ${CARD_DEFS[ev.discarded].label} を破棄！`, 'r'); }
+            if (ev.discarded) {
+              sc.setHandCount(ev.target, ev.targetLeft);
+              if (ev.target === me) { this.mirror.leaveByEvent(ev.discarded); this.renderHand(m); } this.ctx.popText(`${name(ev.target)} の ${CARD_DEFS[ev.discarded].label} を破棄！`, 'r'); }
             else this.ctx.popText(`${name(ev.target)} の手札はなかった`);
             break;
           case 'analyze': this.ctx.popText(ev.uid === me ? '3つのボタンが黄色に光った（1つ以上がOUT）— 押すまでに覚えろ' : `${name(ev.uid)} だけが何かを見ている…`); break;

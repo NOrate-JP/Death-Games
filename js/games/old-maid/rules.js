@@ -93,7 +93,8 @@ export function startRound(m) {
   m.sub = { hands, up, pairs: [], jiji, miss: {}, out: [], turn: null, turnNo: 0, aim: null, shufUsed: {} };
   const s = m.sub;
   const dealt = Object.fromEntries(al.map((u) => [u, hands[u].length]));
-  pushEvent(m, { t: 'om_setup', players: order, dealt, jiji: !!jiji, start, mode });
+  // hands0：配った直後の手札（自分の手札を1枚ずつ見せる演出用）
+  pushEvent(m, { t: 'om_setup', players: order, dealt, jiji: !!jiji, start, mode, hands0: Object.fromEntries(al.map((u) => [u, hands[u].slice()])) });
   for (const u of al) shuffle(hands[u]);
   if (mode === 'pass') { // ペアの片方を、自分が引く相手（手番の逆方向＝次の席の人）へ渡す
     const nextOf = (u) => order[(order.indexOf(u) + 1) % order.length];
@@ -105,7 +106,7 @@ export function startRound(m) {
         const to = nextOf(g.from);
         hands[g.from].splice(hands[g.from].indexOf(g.card), 1);
         hands[to].splice(Math.floor(Math.random() * (hands[to].length + 1)), 0, g.card);
-        gives.push({ from: g.from, to });
+        gives.push({ from: g.from, to, card: g.card });
       }
       // 万一揃ったら、また1枚を次へ回す
       todo = order.flatMap((u) => pairsOf(u).map((ids) => ({ from: u, card: ids[0] })));

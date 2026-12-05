@@ -5,6 +5,7 @@ import { preloadCards, cardCanvas, cardURL } from '../../card-art.js';
 import { TABLE_Y } from '../../scene/scene.js';
 import { sfx } from '../../audio.js';
 import { fitRow } from '../../hand-ui.js';
+import { HandMirror } from '../../hand-sync.js';
 
 const KEY = 'old-maid';
 
@@ -22,7 +23,8 @@ class OldMaidView {
     this.myEls = new Map();
     this.tgEls = new Map();
     this.local = null;      // 送信済みで反映待ちの並び { order, up, t }
-    this.hideIds = new Set(); // 演出待ちで表示しないカード
+    this.hideIds = new Set(); // 演出待ちで表示しないカード（相手の手札）
+    this.mirror = new HandMirror(); // 自分の手札の見た目を演出と同期
   }
 
   async init() {
@@ -165,6 +167,7 @@ class OldMaidView {
   myState(m) {
     const s = m.sub, me = this.ctx.me;
     let order = (s.hands[me] || []).slice(), up = (s.up[me] || []).slice();
+    if (this.mirror.active) return { order: this.mirror.view(order), up: up.filter((id) => this.mirror.disp.includes(id)) };
     if (this.local) {
       const same = this.local.order.length === order.length && this.local.order.every((id) => order.includes(id));
       if (same && Date.now() - this.local.t < 2500) {
@@ -172,13 +175,14 @@ class OldMaidView {
         else { order = this.local.order.slice(); up = this.local.up.slice(); }
       } else this.local = null;
     }
-    return { order: order.filter((id) => !this.hideIds.has(id)), up };
+    return { order, up };
   }
   renderMine(m) {
     const s = m?.sub, me = this.ctx.me, box = this.el.mine;
-    if (this.dragging || this.hold) return;
+    if (this.dragging) return;
     if (!s?.hands || !m.alive[me] || !s.hands[me]) { box.innerHTML = ''; this.myEls.clear(); this.el.tools.innerHTML = ''; return; }
     const { order, up } = this.myState(m);
+    this.mirror.shown = order.slice();
     const upS = new Set(up);
     const keep = new Set(); let prev = null;
     for (const id of order) {
@@ -290,6 +294,7 @@ class OldMaidView {
     this.lastM = m;
     const s = m.sub; if (!s?.hands) return;
     this.hideIds.clear();
+    this.mirror.release();
     for (const u of m.seats) this.ctx.scene.setHandCount(u, m.alive[u] ? (s.hands[u] || []).length : 0);
     if (this.pairG.children.length !== s.pairs.length * 2) this.resetPairs(s.pairs);
     this.renderBoard(m); this.showTurn(m); this.renderTarget(m); this.renderMine(m);
@@ -298,7 +303,9 @@ class OldMaidView {
     // これから演出するカードは先に隠しておく
     for (const e of evs) if (e.t === 'om_draw') this.hideIds.add(e.card);
     if (evs.some((e) => e.t === 'om_setup')) { this.holdTarget = true; this.el.target.classList.remove('on'); }
-    if (evs.some((e) => e.t === 'om_setup')) { this.el.mine.innerHTML = ''; this.myEls.clear(); this.el.tools.innerHTML = ''; this._toolKey = null; this.hold = true; }
+    if (evs.some((e) => e.t === 'om_setup')) { this.mirror.disp = []; this.el.tools.innerHTML = ''; this._toolKey = null; }
+    else this.mirror.hold();
+    this.renderMine(m);
   }
 
   // ---------- 演出 ----------
@@ -313,11 +320,18 @@ class OldMaidView {
         await this.ctx.banner('OLD MAID', `${ev.jiji ? 'ジジ抜き — 1枚が伏せて抜かれた' : '最後までカードを持っていた者が撃たれる'}　／　スタート：${name(ev.start)}`, 1800);
         if (ev.jiji) { sfx.bust(); this.ctx.popText('山札から1枚、伏せたまま抜き取った…', 'r'); }
         const maxN = Math.max(...Object.values(ev.dealt));
-        await sc.dealCards(ev.players, maxN, (u, k) => sc.setHandCount(u, Math.min(k, ev.dealt[u])));
+        const mine0 = (ev.hands0?.[me] || []).slice();
+        this.mirror.disp = []; this.renderMine(m);
+        await sc.dealCards(ev.players, maxN, (u, k) => {
+          if (k > ev.dealt[u]) return;
+          sc.setHandCount(u, k);
+          if (u === me && mine0.length) { this.mirror.arrive(null, 1, mine0); this.renderMine(m); }
+        });
         return;
       }
       case 'om_pairs0': {
-        this.hold = false;
+        for (const r of ev.discards[me] || []) this.dropRank(r, 2);
+        this.renderMine(m);
         for (const [u, rs] of Object.entries(ev.discards)) {
           for (const r of rs) this.flyPair(u, r);
           if (rs.length) sfx.card();
@@ -341,15 +355,18 @@ class OldMaidView {
         const b = this.tgEls.get(ev.card);
         if (b) { b.classList.add('taken'); }
         const mineDraw = ev.uid === me, mineLost = ev.from === me;
-        if (mineLost) { const el = this.myEls.get(ev.card); if (el) el.classList.add('taken'); }
+        if (mineLost) { const el = this.myEls.get(ev.card); if (el) el.classList.add('taken'); setTimeout(() => { this.mirror.leave(ev.card); this.renderMine(m); }, 300); }
         const mesh = sc.makeCard('__back', cardCanvas(KEY, 'back'), 0.14);
         sfx.card();
+        sc.setHandCount(ev.from, ev.fromLeft); // 抜かれた瞬間に減る
         await sc.flyCard(mesh, ev.from, sc.handWorldPos(ev.uid), 0, 520); sc.scene.remove(mesh);
-        sc.setHandCount(ev.from, ev.fromLeft);
+        sc.setHandCount(ev.uid, sc.getHandCount(ev.uid) + 1); // 届いた瞬間に増える
+        if (mineDraw) { this.arriveAt(m, ev.card); this.renderMine(m); }
         if (mineDraw) await this.ctx.reveal({ img: cardURL(KEY, rankOf(ev.card)), text: `引いたのは ${RANK_LABEL(rankOf(ev.card))}${ev.pair ? ' — ペア！' : ''}`, ms: 900 });
         else if (mineLost) this.ctx.popText(`${RANK_LABEL(rankOf(ev.card))} を引かれた`, rankOf(ev.card) === 'joker' ? 'g' : 'r');
         this.hideIds.delete(ev.card);
         if (ev.pair) {
+          if (mineDraw) { this.dropRank(ev.pair, 2); this.renderMine(m); }
           this.flyPair(ev.uid, ev.pair);
           sfx.card();
           this.ctx.popText(`${name(ev.uid)}：${RANK_LABEL(ev.pair)} のペア`);
@@ -362,7 +379,12 @@ class OldMaidView {
       case 'om_pass': {
         for (const g of ev.gives) {
           const mesh = sc.makeCard('__back', cardCanvas(KEY, 'back'), 0.14);
-          sc.flyCard(mesh, g.from, sc.handWorldPos(g.to), 0, 520).then(() => sc.scene.remove(mesh));
+          if (g.from === me && g.card) { this.mirror.leave(g.card); this.renderMine(m); }
+          sc.setHandCount(g.from, Math.max(0, sc.getHandCount(g.from) - 1));
+          sc.flyCard(mesh, g.from, sc.handWorldPos(g.to), 0, 520).then(() => {
+            sc.scene.remove(mesh); sc.setHandCount(g.to, sc.getHandCount(g.to) + 1);
+            if (g.to === me && g.card) { this.mirror.arrive(null, 1, [g.card]); this.renderMine(m); }
+          });
         }
         if (ev.gives.length) { sfx.deal(); this.ctx.popText('揃ったペアの片方を、引く相手へ渡す'); await sc.wait(900); }
         for (const [u, n] of Object.entries(ev.left)) sc.setHandCount(u, n);
@@ -379,6 +401,7 @@ class OldMaidView {
           await sc.flyCard(mesh, x.from, sc.handWorldPos(x.to), 0, 700); sc.scene.remove(mesh);
         }));
         sfx.rattle?.(8);
+        if (this.mirror.active) this.mirror.disp = (m.sub?.hands?.[me] || []).slice(); // 回ってきた手札
         for (const [u, n] of Object.entries(ev.left)) sc.setHandCount(u, n);
         this.el.dice.className = 'om-dice';
         this.local = null; this.renderMine(m); this.renderTarget(m); this.renderBoard(m);
@@ -395,12 +418,18 @@ class OldMaidView {
         return;
       }
       case 'om_spread': {
+        if (ev.from === me && this.mirror.active) { this.mirror.disp = []; this.renderMine(m); }
+        let left = sc.getHandCount(ev.from);
         for (const u of ev.to) {
           const mesh = sc.makeCard('__back', cardCanvas(KEY, 'back'), 0.14);
           sfx.deal();
+          sc.setHandCount(ev.from, Math.max(0, --left));
           await sc.flyCard(mesh, ev.from, sc.handWorldPos(u), 0, 320); sc.scene.remove(mesh);
+          sc.setHandCount(u, sc.getHandCount(u) + 1);
+          if (u === me) { this.mirror.arrive(m.sub?.hands?.[me]); this.renderMine(m); }
         }
         sc.setHandCount(ev.from, 0);
+        for (const r of ev.discards[me] || []) this.dropRank(r, 2);
         for (const [u, rs] of Object.entries(ev.discards)) for (const r of rs) this.flyPair(u, r);
         for (const [u, n] of Object.entries(ev.left)) sc.setHandCount(u, n);
         this.renderMine(m); this.renderBoard(m);
@@ -414,6 +443,19 @@ class OldMaidView {
         return;
       }
     }
+  }
+  // 自分の手札（見た目）から、指定ランクのカードを n 枚取り除く
+  dropRank(rank, n) {
+    if (!this.mirror.active) return;
+    for (let k = 0; k < n; k++) { const i = this.mirror.disp.findIndex((id) => rankOf(id) === rank); if (i >= 0) this.mirror.disp.splice(i, 1); }
+  }
+  // 引いたカードを、実際の手札と同じ位置に差し込む
+  arriveAt(m, id) {
+    if (!this.mirror.active || this.mirror.disp.includes(id)) return;
+    const st = m.sub?.hands?.[this.ctx.me] || [];
+    let i = st.indexOf(id);
+    if (i < 0) i = this.mirror.disp.length;
+    this.mirror.disp.splice(Math.min(i, this.mirror.disp.length), 0, id);
   }
   async rollDice(face) {
     const box = this.el.dice;
